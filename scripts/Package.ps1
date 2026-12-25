@@ -46,8 +46,8 @@ try {
     Write-Package $sourceArchive $packageRoot $sourceFiles
     $binaryFiles = @(Get-ChildItem -LiteralPath $publishFolder -File -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($publishFolder, $_.FullName) })
     foreach ($relative in $binaryFiles) {
-        if ($relative.Replace('\', '/') -match '(^|/)(logs|backups|WebView2|[^/]*\.WebView2)/|(^|/)(settings\.json|\.env(\..*)?)$|\.(db|db-wal|db-shm|sqlite|sqlite3|log|bak|pfx|p12|pem|key|user)$') {
-            throw '发布目录含有本地数据或密钥文件，已停止打包。'
+        if ($relative.Replace('\', '/') -match '(^|/)(logs|backups|WebView2|[^/]*\.WebView2)/|(^|/)(settings\.json|\.env(\..*)?)$|\.(db|db-wal|db-shm|sqlite|sqlite3|log|bak|pdb|pfx|p12|pem|key|user)$') {
+            throw '发布目录含有本地数据、调试符号或密钥文件，已停止打包。'
         }
     }
     $binaryArchive = Join-Path $artifactFolder "GenshinGachaAnalyzer-v$Version-win-x64.zip"

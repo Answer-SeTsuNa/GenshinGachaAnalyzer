@@ -3,11 +3,16 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.2.14</Version>
+    <Version>0.2.15</Version>
     <Company>木偶</Company>
     <Product>木偶祈愿分析</Product>
     <Copyright>Copyright © 2026 木偶</Copyright>
     <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <!-- 避免正式发布的程序集携带本机构建目录及用户名称。 -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and ('$(MSBuildProjectName)' == 'GenshinGachaAnalyzer.Core' or '$(MSBuildProjectName)' == 'GenshinGachaAnalyzer.WPF')">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
 </Project>
 

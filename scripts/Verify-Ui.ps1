@@ -23,7 +23,32 @@ if ($PlannerOnly) { $verifyStart.ArgumentList.Add('--verify-planner-only') }
 if ($CatalogOnlineOnly) { $verifyStart.ArgumentList.Add('--verify-catalog-online') }
 $verifyProcess = [Diagnostics.Process]::Start($verifyStart)
 if (!$verifyProcess.WaitForExit(180000)) { $verifyProcess.Kill(); throw "UI 验证超时：$verifyOutput" }
-if ($verifyProcess.ExitCode -ne 0) { throw "UI 验证失败，请检查 $verifyOutput 中的错误文件。" }
+if ($verifyProcess.ExitCode -ne 0) {
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        # 只输出合成用例的渲染进度、异常类型、代码内固定的断言和方法名。
+        $progress = Join-Path $verifyOutput 'ui-render-progress.log'
+        if (Test-Path -LiteralPath $progress) {
+            Get-Content -LiteralPath $progress -Tail 4 | Where-Object { $_ -match '^[\w.-]+\.png (navigation|layout ready|capture|captured)$' } | Write-Host
+        }
+        foreach ($file in Get-ChildItem -LiteralPath $verifyOutput -Filter 'ui-*-error.txt') {
+            $lines = @(Get-Content -LiteralPath $file.FullName)
+            if (!$lines.Count) { continue }
+            if ($lines[0] -match '^([\w.]+Exception): (.+)$') {
+                $kind = $Matches[1]
+                $message = $Matches[2]
+                Write-Host $kind
+                $assertions = Get-ChildItem -LiteralPath (Join-Path $verifyRoot 'GenshinGachaAnalyzer.WPF/Infrastructure') -Filter 'UiVerifier*.cs'
+                if ($message -match '^[\w .，。：、（）/]+$' -and ($assertions | Select-String -SimpleMatch ('"' + $message + '"') -Quiet)) {
+                    Write-Host $message
+                }
+            }
+            foreach ($line in $lines) {
+                if ($line -match '^\s+at (GenshinGachaAnalyzer[.\w+<>]+)\(') { Write-Host $Matches[1] }
+            }
+        }
+    }
+    throw "UI 验证失败，请检查 $verifyOutput 中的错误文件。"
+}
 $bindingLog = Join-Path $verifyOutput 'bindings.log'
 if ((Get-Item -LiteralPath $bindingLog).Length -gt 0) { throw "存在 WPF Binding 错误：$bindingLog" }
 Write-Output "验证完成，PNG 与报告：$verifyOutput"
