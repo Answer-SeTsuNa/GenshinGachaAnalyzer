@@ -13,10 +13,11 @@ public sealed class AccountOption(string? uid, bool hideUid = false) : Observabl
     private bool _hideUid = hideUid;
     public bool HideUid { get => _hideUid; set { if (Set(ref _hideUid, value)) Raise(nameof(Display)); } }
     public string? Uid { get; } = uid;
-    public string Display => Uid is null ? "+ 添加新账号" : HideUid ? Uid[..Math.Max(0, Uid.Length - 4)] + "****" : Uid;
+    public string Display => Number ?? "+ 添加新账号";
+    public string? Number => Uid is null ? null : HideUid ? Uid[..Math.Max(0, Uid.Length - 4)] + "****" : Uid;
     public override string ToString() => Display;
 }
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
     private readonly DatabaseService _database;
     private readonly UigfService _uigf;
@@ -30,13 +31,14 @@ public sealed class MainViewModel : ObservableObject
     private object? _currentPage;
     private string _status = "正在加载本地档案…";
     private bool _isBusy, _databaseReady, _databaseLoadFailed, _hasError, _canRetry, _refreshing;
-    private bool _retryAddingAccount;
+    private bool _retryAddingAccount, _retryFullScan;
     private string? _exportPath;
     private CancellationTokenSource? _cancellation;
     public WishCatalogService Catalog { get; } = new();
     private readonly WishCatalogUpdateService _catalogUpdates;
     private readonly bool _autoUpdateCatalog;
     private bool _catalogUpdating;
+    private DateTimeOffset _lastCatalogAttempt;
     private string _catalogStatus = "内置资料可离线使用；启动后自动检查新卡池。";
     public string CatalogStatus { get => _catalogStatus; private set => Set(ref _catalogStatus, value); }
     public string CatalogCoverage => Catalog.CoverageText;
@@ -44,8 +46,9 @@ public sealed class MainViewModel : ObservableObject
     public Task CatalogUpdateReady { get; private set; } = Task.CompletedTask;
     private string _selectedSection = "总览";
     private CountdownViewModel? _countdown;
-    public string SelectedSection { get => _selectedSection; private set { Set(ref _selectedSection, value); Raise(nameof(Sections)); } }
-    public IReadOnlyList<SectionTab> Sections => new[] { "总览", "历史", "角色", "武器", "复刻日历", "我的" }.Select(s => new SectionTab(s, s == SelectedSection)).ToArray();
+    public string SelectedSection { get => _selectedSection; private set { Set(ref _selectedSection, value); Raise(nameof(Sections)); Raise(nameof(SettingsTab)); } }
+    public SectionTab SettingsTab => new("设置", SelectedSection == "设置");
+    public IReadOnlyList<SectionTab> Sections => new[] { "总览", "历史", "角色", "武器", "复刻日历", "祈愿规划", "概率速查", "我的" }.Select(s => new SectionTab(s, s == SelectedSection)).ToArray();
     public IAppDialogs Dialogs { get; }
     public ObservableCollection<AccountOption> Accounts { get; } = [];
     public AccountOption? SelectedAccount
@@ -58,17 +61,18 @@ public sealed class MainViewModel : ObservableObject
             {
                 Raise(); if (!IsBusy) AddAccountCommand.Execute(null); return;
             }
-            Set(ref _selectedAccount, value); Raise(nameof(UidText));
+            CanRetry = false; Set(ref _selectedAccount, value); Raise(nameof(UidText));
             if (!IsBusy) _ = RunAsync(LoadSelectedAsync);
         }
     }
     public object? CurrentPage { get => _currentPage; private set => Set(ref _currentPage, value); }
     public bool IsBusy { get => _isBusy; private set { Set(ref _isBusy, value); Raise(nameof(IsIdle)); CommandManager.InvalidateRequerySuggested(); } }
     public bool IsIdle => !IsBusy;
+    internal bool CanRestart => IsIdle && !_catalogUpdating && NavigationReady.IsCompleted;
     public bool HasError { get => _hasError; private set => Set(ref _hasError, value); }
     public bool CanRetry { get => _canRetry; private set => Set(ref _canRetry, value); }
     public string Status { get => _status; private set => Set(ref _status, value); }
-    public string UidText => SelectedAccount?.Display ?? (_databaseReady ? "尚未添加账号" : _databaseLoadFailed ? "档案未加载" : "正在加载档案…");
+    public string UidText => SelectedAccount?.Number ?? (_databaseReady ? "尚未添加账号" : _databaseLoadFailed ? "档案未加载" : "正在加载档案…");
     public bool HideUid
     {
         get => _settings.HideUid;
@@ -78,8 +82,13 @@ public sealed class MainViewModel : ObservableObject
             try { var next = _settings with { HideUid = value }; _settingsService.Save(next); _settings = next; }
             catch (Exception error) { ReportError(error); Raise(); return; }
             Raise();
-            foreach (var account in Accounts) account.HideUid = _settings.HideUid;
-            Raise(nameof(UidText)); Raise(nameof(UidPrivacyHint));
+            foreach (var account in Accounts)
+            {
+                account.HideUid = _settings.HideUid;
+                if (value && account.Uid is { } uid) Status = Status.Replace(uid, Masked(uid), StringComparison.Ordinal);
+            }
+            Raise(nameof(UidText)); Raise(nameof(UidPrivacyHint)); Raise(nameof(SyncSummary));
+            if (_pageCache.GetValueOrDefault("祈愿规划") is PlannerViewModel planner) planner.UpdatePrivacy();
         }
     }
     public string UidPrivacyHint => HideUid ? "显示 UID 后四位" : "隐藏 UID 后四位";
@@ -175,6 +184,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ImportCommand { get; }
     public ICommand ExportCommand { get; }
     public ICommand FetchCommand { get; }
+    public ICommand FullFetchCommand { get; }
     public ICommand FetchUrlCommand { get; }
     public ICommand FetchMiyousheCommand { get; }
     public ICommand AddAccountCommand { get; }
@@ -199,11 +209,15 @@ public sealed class MainViewModel : ObservableObject
 
     public MainViewModel(DatabaseService database, UigfService uigf, AnalysisService analysis, GachaLogService gacha,
         SettingsService settings, IAppDialogs dialogs, string? repositoryUrl, ReleaseUpdateService? updateService = null,
-        bool autoUpdateCatalog = false, WishCatalogUpdateService? catalogUpdates = null, bool? storeDistribution = null)
+        bool autoUpdateCatalog = false, WishCatalogUpdateService? catalogUpdates = null, bool? storeDistribution = null,
+        MiyousheAuthorizations? authorizations = null, string? otherArchive = null)
     {
         _database = database; _uigf = uigf; _analysis = analysis; _gacha = gacha; _settingsService = settings; Dialogs = dialogs;
         IsStoreDistribution = storeDistribution ?? AppPaths.HasPackageIdentity;
         if (IsStoreDistribution) _updateStatus = "应用版本通过 Microsoft Store 更新；卡池资料仍可独立更新。";
+        _auths = authorizations ?? new(Path.Combine(DataDirectory, "isolated-sessions"), new(UpdateClient));
+        OtherArchive = otherArchive;
+        InitializeSyncCommands();
         _autoUpdateCatalog = autoUpdateCatalog;
         _catalogUpdates = catalogUpdates ?? new WishCatalogUpdateService(UpdateClient, Path.Combine(DataDirectory, "catalog", "snapshot.json"));
         RuntimeArtworkCache.Configure(DataDirectory, autoUpdateCatalog); RuntimeArtworkCache.Register(Catalog);
@@ -223,10 +237,11 @@ public sealed class MainViewModel : ObservableObject
         ImportCommand = new AsyncCommand(() => RunAsync(ImportAsync), ReportError, Ready);
         ExportCommand = new AsyncCommand(() => RunAsync(ExportAsync), ReportError, () => Ready() && _accounts.Count > 0);
         FetchCommand = new AsyncCommand(() => RunAsync(() => FetchAsync(false)), ReportError, Ready);
+        FullFetchCommand = new AsyncCommand(() => RunAsync(() => FetchAsync(false, fullScan: true)), ReportError, Ready);
         FetchUrlCommand = new AsyncCommand(() => FetchUrlAsync(false), ReportError, Ready);
         FetchMiyousheCommand = new AsyncCommand(() => FetchMiyousheAsync(false), ReportError, Ready);
         AddAccountCommand = new AsyncCommand(AddAccountAsync, ReportError, Ready);
-        RetryCommand = new AsyncCommand(() => RunAsync(() => _databaseReady ? FetchAsync(_retryAddingAccount) : InitializeDatabaseAsync()), ReportError, () => !IsBusy && CanRetry);
+        RetryCommand = new AsyncCommand(() => RunAsync(() => _databaseReady ? RetrySyncAsync() : InitializeDatabaseAsync()), ReportError, () => !IsBusy && CanRetry);
         CancelCommand = new RelayCommand(_ => _cancellation?.Cancel(), () => IsBusy);
         DashboardCommand = new RelayCommand(_ => ShowDashboard(), () => !IsBusy);
         SectionCommand = new RelayCommand(p => ShowSection(p is SectionTab tab ? tab.Name : p?.ToString() ?? "总览"), () => !IsBusy);
@@ -315,7 +330,14 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (Exception error) { ReportError(error); }
         await RunAsync(InitializeDatabaseAsync);
-        if (_autoUpdateCatalog && _databaseReady && (Catalog.UpdatedAt is null || DateTimeOffset.UtcNow - Catalog.UpdatedAt > TimeSpan.FromHours(6)))
+        CheckCatalog();
+    }
+    private void CheckCatalog()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!_autoUpdateCatalog || !_databaseReady || _catalogUpdating || now - _lastCatalogAttempt < TimeSpan.FromMinutes(5)) return;
+        if (Catalog.UpdatedAt is null || now - Catalog.UpdatedAt > TimeSpan.FromHours(6) || Catalog.CoveredThrough < now ||
+            Catalog.Events.Any(e => e.From <= now && now <= e.To && e.BannerFile is null))
             CatalogUpdateReady = UpdateCatalogAsync(false);
     }
     private void ApplyCatalog(CatalogSnapshot snapshot)
@@ -327,6 +349,7 @@ public sealed class MainViewModel : ObservableObject
     private async Task UpdateCatalogAsync(bool manual)
     {
         if (_catalogUpdating) return;
+        _lastCatalogAttempt = DateTimeOffset.UtcNow;
         _catalogUpdating = true; CommandManager.InvalidateRequerySuggested();
         CatalogStatus = "正在检查卡池与角色、武器资料…";
         try
@@ -334,8 +357,11 @@ public sealed class MainViewModel : ObservableObject
             var snapshot = await _catalogUpdates.DownloadAsync(Catalog, CancellationToken.None);
             while (IsBusy) await Task.Delay(100); // 写入完成后再刷新分析页面。
             await NavigationReady;
+            var previous = CurrentPage as HistoryViewModel;
             ApplyCatalog(snapshot);
             if (_databaseReady) { _navigationRevision++; await LoadSelectedAsync(); }
+            if (previous is not null && CurrentPage is HistoryViewModel history)
+                history.RestoreSelection(previous);
             CatalogStatus = $"资料检查完成 · 排期截至 {Catalog.CoveredThrough:yyyy-MM-dd} · 无需重装软件。";
             if (Catalog.CoveredThrough < DateTimeOffset.UtcNow) CatalogStatus += " 上游尚未提供当前排期，未覆盖部分保持未知。";
             if (manual) Status = CatalogStatus;
@@ -384,6 +410,7 @@ public sealed class MainViewModel : ObservableObject
     private async Task RefreshAsync(string? preferredUid = null)
     {
         _accounts = await Task.Run(_database.GetAccounts);
+        _sync = await Task.Run(_database.SyncDetails);
         RebuildAccounts(preferredUid ?? SelectedAccount?.Uid);
         await LoadSelectedAsync();
     }
@@ -403,6 +430,7 @@ public sealed class MainViewModel : ObservableObject
         _navigationRevision++; // 账号刷新立即作废上一账号尚未完成的页面构建。
         string? uid = SelectedAccount?.Uid;
         _records = uid is null ? [] : await Task.Run(() => _database.GetRecords(uid));
+        await LoadSyncAsync(uid);
         _pageCache.Clear();
         Raise(nameof(ArchiveText)); Raise(nameof(SourceSummary)); Raise(nameof(UpdatedText));
         if (CurrentPage is DetailViewModel detail) ShowDetail(detail.Pool.Analysis.Pool); else { ShowSection(SelectedSection); await NavigationReady; }
@@ -411,10 +439,17 @@ public sealed class MainViewModel : ObservableObject
     private readonly Dictionary<string, object> _pageCache = new();
     private int _navigationRevision;
     public Task NavigationReady { get; private set; } = Task.CompletedTask;
+    private ProbabilityViewModel? _probability;
     public void ShowSection(string section) => NavigationReady = NavigateAsync(section);
     private async Task NavigateAsync(string section)
     {
         SelectedSection = section; int revision = ++_navigationRevision;
+        if (section is "历史" or "复刻日历") CheckCatalog();
+        if (section == "概率速查")
+        {
+            CurrentPage = _probability ??= new ProbabilityViewModel();
+            return;
+        }
         if (!_databaseReady && section != "设置")
         {
             CurrentPage = _databaseLoadFailed ? new DatabaseUnavailableViewModel(this) : new LoadingViewModel("本地档案");
@@ -428,17 +463,19 @@ public sealed class MainViewModel : ObservableObject
         }
         if (_pageCache.TryGetValue(section, out var saved)) { CurrentPage = saved; return; }
         if (section == "设置") { var settings = new SettingsViewModel(this); _pageCache[section] = settings; CurrentPage = settings; return; }
-        if (_records.Count == 0 && section != "历史" && section != "我的") { CurrentPage = new WelcomeViewModel(this); return; }
+        if (_records.Count == 0 && section != "历史" && section != "我的" && section != "祈愿规划") { CurrentPage = new WelcomeViewModel(this); return; }
         var snapshot = _records;
+        var snapshotUid = SelectedAccount?.Uid;
         try
         {
             var construction = Task.Run<object>(() => section switch
             {
+                "祈愿规划" => new PlannerViewModel(this, _database, snapshotUid, snapshot, _accounts),
                 "历史" => new HistoryViewModel(this, snapshot, Catalog),
                 "角色" => new CollectionViewModel(this, snapshot, Catalog, "角色"),
                 "武器" => new CollectionViewModel(this, snapshot, Catalog, "武器"),
                 "我的" => new PersonalViewModel(this, snapshot),
-                _ => new DashboardViewModel(this, PoolCatalog.MainPools.Select(p => new PoolViewModel(_analysis.Analyze(snapshot, p), snapshot, Catalog)).ToArray())
+                _ => new DashboardViewModel(this, PoolCatalog.MainPools.Select(p => new PoolViewModel(_analysis.Analyze(snapshot, p), snapshot, Catalog, _warnings.GetValueOrDefault(p.Type))).ToArray())
             });
             // 短任务保留上一页，避免“加载页 → 目标页”连续闪烁；耗时统计仍在后台执行。
             if (await Task.WhenAny(construction, Task.Delay(120)) != construction && revision == _navigationRevision)
@@ -452,7 +489,7 @@ public sealed class MainViewModel : ObservableObject
     public void ShowDetail(PoolDefinition pool)
     {
         _navigationRevision++;
-        CurrentPage = new DetailViewModel(this, new(_analysis.Analyze(_records, pool), _records, Catalog));
+        CurrentPage = new DetailViewModel(this, new(_analysis.Analyze(_records, pool), _records, Catalog, _warnings.GetValueOrDefault(pool.Type)));
     }
     private async Task AddAccountAsync()
     {
@@ -474,6 +511,8 @@ public sealed class MainViewModel : ObservableObject
         Status = "正在备份现有数据库…";
         await Task.Run(_database.CreateBackup);
         var result = await Task.Run(() => _database.Insert(import.Records, import.Accounts, progress, _cancellation!.Token));
+        foreach (var account in import.Accounts) _database.NoteSync(account.Uid, "UIGF 导入", "已导入", false);
+        CanRetry = false;
         await RefreshAsync(import.Accounts.First().Uid);
         Status = $"导入完成 · 新增 {result.Added:N0} · 重复跳过 {result.Duplicates:N0} · 冲突 {result.Conflicts:N0}";
         Dialogs.ShowWriteResult(result);
@@ -492,56 +531,13 @@ public sealed class MainViewModel : ObservableObject
         var credential = Dialogs.ChooseGachaUrl();
         if (credential is not null) await RunAsync(() => FetchAsync(addingAccount, credential));
     }
-    private async Task FetchMiyousheAsync(bool addingAccount)
-    {
-        var credential = await Dialogs.ChooseMiyousheCredentialAsync();
-        if (credential is null) { Status = "已结束本次米游社登录，已有档案保持不变。"; return; }
-        await RunAsync(() => FetchAsync(addingAccount, credential, "米游社登录授权"));
-    }
-    private async Task FetchAsync(bool addingAccount, GachaCredential? pastedCredential = null, string? sourceLabel = null)
-    {
-        _retryAddingAccount = addingAccount; CanRetry = false;
-        string? gamePath = pastedCredential is null ? _settings.GamePath ?? await Task.Run(GachaLogService.DetectGamePath) : null;
-        if (pastedCredential is null && gamePath is null)
-        {
-            Dialogs.Explain("未检测到国服游戏", "请手动选择含 YuanShen.exe 的安装目录。游戏未安装时，建议使用「导入 UIGF」。");
-            gamePath = ChooseGamePath();
-            if (gamePath is null) { Status = "尚未选择游戏路径，可导入 UIGF 离线使用。"; CanRetry = true; return; }
-        }
-        Status = pastedCredential is null ? "正在读取本地祈愿缓存…" : $"正在使用{sourceLabel ?? "国服祈愿链接"}获取…";
-        string? fetchedUid = null;
-        try
-        {
-            var credential = pastedCredential ?? await _gacha.ExtractCredentialAsync(gamePath!, _cancellation!.Token);
-            await Task.Run(_database.CreateBackup);
-            var progress = new Progress<FetchProgress>(p => Status = (fetchedUid is null ? "" : $"UID {fetchedUid} · ") +
-                $"{p.Pool} · 第 {p.Page} 页 · 已获取 {p.Fetched:N0} 条 · 已保存新增 {p.Saved:N0} 条");
-            var result = await _gacha.FetchAsync(credential, _database, progress, _cancellation!.Token, async uid =>
-            {
-                fetchedUid = uid;
-                await RefreshAsync(uid);
-            });
-            fetchedUid = result.Uid;
-            await RefreshAsync(fetchedUid);
-            Status = result.Fetched == 0 ? "游戏接口未返回记录。可先在游戏内打开祈愿历史，也可导入历史 UIGF 文件。" :
-                $"UID {result.Uid} · 获取完成 · 新增 {result.Added:N0} · 重复跳过 {result.Duplicates:N0} · 冲突 {result.ConflictIds.Count:N0}";
-            if (result.ConflictIds.Count > 0 || result.LogWarning is not null)
-                Dialogs.ShowWriteResult(new(result.Added, result.Duplicates, result.ConflictIds)
-                { Details = result.Details, LogPath = result.LogPath, LogWarning = result.LogWarning });
-        }
-        catch
-        {
-            CanRetry = pastedCredential is null;
-            // 网络失败仍刷新此前已经完整提交的页，让用户立即看到保留的数据。
-            await RefreshAsync(fetchedUid); throw;
-        }
-    }
     private async Task ClearAccountAsync()
     {
         string? uid = SelectedAccount?.Uid;
         if (uid is null || !Dialogs.ConfirmClearAccount(uid, _records.Count)) { Status = "已取消清空，数据保持不变。"; return; }
         Status = $"正在备份并清空账号 {uid}…";
-        var result = await Task.Run(() => _database.ClearAccount(uid, _cancellation!.Token));
+        CanRetry = false;
+        var result = await Task.Run(() => _database.ClearAccount(uid, _cancellation!.Token, () => _auths.Forget(uid)));
         SelectedSection = "总览"; CurrentPage = new WelcomeViewModel(this); await RefreshAsync();
         Status = $"已清空 {uid} 的 {result.Deleted:N0} 条记录，可重新导入。备份：{result.BackupPath}";
     }

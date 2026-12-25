@@ -18,7 +18,7 @@ public partial class MiyousheLoginWindow : Window
     private readonly string _cacheRoot;
     private string? _browserDirectory;
     private TaskCompletionSource<bool>? _accountNavigation;
-    public GachaCredential? Credential { get; private set; }
+    public MiyousheGrant? Grant { get; private set; }
     internal Task OperationReady { get; private set; } = Task.CompletedTask;
     internal bool HasLoginSession => _session is not null;
 
@@ -40,11 +40,11 @@ public partial class MiyousheLoginWindow : Window
     private void ConsentClick(object sender, RoutedEventArgs e) { ConsentPanel.Visibility = Visibility.Collapsed; OperationReady = StartQrAsync(); }
     private void QrClick(object sender, RoutedEventArgs e) => OperationReady = StartQrAsync();
     private void AccountClick(object sender, RoutedEventArgs e) => OperationReady = StartAccountAsync();
-    private void CancelClick(object sender, RoutedEventArgs e) { Credential = null; Close(); }
+    private void CancelClick(object sender, RoutedEventArgs e) { Grant = null; Close(); }
     private CancellationTokenSource BeginOperation()
     {
         _operation?.Cancel(); _operation?.Dispose(); _operation = new(); _session = null;
-        RolePanel.Visibility = Visibility.Collapsed; RolePicker.ItemsSource = null;
+        RememberLogin.IsChecked = false; RolePanel.Visibility = Visibility.Collapsed; RolePicker.ItemsSource = null;
         LoginPanel.Visibility = Visibility.Visible; FetchButton.IsEnabled = true;
         return _operation;
     }
@@ -174,19 +174,12 @@ public partial class MiyousheLoginWindow : Window
         QrImage.Source = null;
         StatusText.Text = "确认账号后点击开始获取。已有祈愿记录会保留，重复记录会自动跳过。";
     }
-    private async void FetchClick(object sender, RoutedEventArgs e)
+    private void FetchClick(object sender, RoutedEventArgs e)
     {
-        if (_session is not { } session || RolePicker.SelectedItem is not MiyousheGameRole role || _operation is not { } operation) return;
-        FetchButton.IsEnabled = false;
-        try
-        {
-            StatusText.Text = "正在准备获取该账号的祈愿记录…";
-            Credential = await _service.GetWishCredentialAsync(session, role, operation.Token);
-            operation.Token.ThrowIfCancellationRequested(); _session = null; Close();
-        }
-        catch (OperationCanceledException) { Credential = null; }
-        catch (Exception error) { Credential = null; ShowSafeError(error, operation); }
-        finally { if (!_closed) FetchButton.IsEnabled = true; }
+        if (_session is not { } session || RolePicker.SelectedItem is not MiyousheGameRole role || _operation?.IsCancellationRequested != false) return;
+        Grant = new(session, role, RememberLogin.IsChecked == true);
+        _session = null;
+        Close();
     }
     private void ShowSafeError(Exception error, CancellationTokenSource operation)
     {

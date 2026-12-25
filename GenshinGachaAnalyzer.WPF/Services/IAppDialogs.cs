@@ -12,7 +12,7 @@ public interface IAppDialogs
     string? ChooseWallpaperFile() => null;
     void ShowDiagnosticLog() { }
     Core.Services.GachaCredential? ChooseGachaUrl() => null;
-    Task<Core.Services.GachaCredential?> ChooseMiyousheCredentialAsync() => Task.FromResult<Core.Services.GachaCredential?>(null);
+    Task<Core.Services.MiyousheGrant?> ChooseMiyousheGrantAsync() => Task.FromResult<Core.Services.MiyousheGrant?>(null);
     DataSourceChoice ChooseDataSource();
     bool ConfirmImport(PreparedImport import);
     IReadOnlyList<string>? SelectExportAccounts(IReadOnlyList<Account> accounts);

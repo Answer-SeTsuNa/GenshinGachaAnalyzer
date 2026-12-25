@@ -10,7 +10,7 @@
 
 ## 已确认的游戏加加兼容问题
 
-2026-10-11，0.1.3 在作者电脑由资源管理器双击启动时挂起。现场进程路径指向 `artifacts/publish/latest-win-x64/GenshinGachaAnalyzer.exe`。
+2026-10-11，0.1.3 由资源管理器双击启动时挂起。现场进程路径指向 `artifacts/publish/latest-win-x64/GenshinGachaAnalyzer.exe`。
 
 本地线程诊断发现 `GamePPSDK/1.2.1618.725/GPP64.dll`（文件版本 3.7.63.725）已注入该进程。窗口线程的原生调用栈反复经过该 DLL、`RtlEnterCriticalSection` 与 `KiUserExceptionDispatcher`，并等待另一条线程；被等待线程停在 `LdrInitializeThunk` / DLL 加载锁。作者从托盘退出游戏加加后，重新双击同一个 EXE，确认正常打开。
 
@@ -43,7 +43,7 @@
 
 使用最新发布入口重新打开。新版本在加载失败时显示专门页面，点击“查看诊断信息”可读取本次内存日志，即使日志目录不可写。开发验证应检查 process-integrity.txt 为 8192（或系统正常授予的更高值），不能仅用位于同一低完整性工作区里的合成库证明真实用户目录可写。
 
-2026-10-12，作者日志显示实际运行的是 `bin/Release/net10.0-windows10.0.19041.0/GenshinGachaAnalyzer.exe`，完整性仍为 4096。0.1.6 仅修正发布目录，遗漏了这个普通构建入口。0.1.7 将修正加入 WPF 项目的 Build / Publish 目标，覆盖直接 dotnet build、IDE 编译、Debug、Release 和 RID 输出；只处理该项目生成的入口 EXE，失败则构建报错。固定 latest 复制后仍单独修正标签。
+2026-10-12，排障日志显示实际运行的是 `bin/Release/net10.0-windows10.0.19041.0/GenshinGachaAnalyzer.exe`，完整性仍为 4096。0.1.6 仅修正发布目录，遗漏了这个普通构建入口。0.1.7 将修正加入 WPF 项目的 Build / Publish 目标，覆盖直接 dotnet build、IDE 编译、Debug、Release 和 RID 输出；只处理该项目生成的入口 EXE，失败则构建报错。固定 latest 复制后仍单独修正标签。
 
 指定入口的隔离复现：
 

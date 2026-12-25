@@ -14,6 +14,19 @@ public sealed class PoolViewModel : ObservableObject
     public bool IsGridLayout { get => _gridLayout; set => Set(ref _gridLayout, value); }
     public IReadOnlyList<SectionTab> MetricTabs => new[] { "平均", "数量", "区间" }.Select(t => new SectionTab(t, t == _metric)).ToArray();
     public bool ShowRightMetric => _metric != "平均" || Analysis.UpAverage.HasValue;
+    // 国服祈愿详情的含保底综合概率。武器 UP 指任一当期 UP，不推测定轨目标。
+    private decimal GoldRatePercent => Type == "302" ? 1.850m : 1.600m;
+    private decimal? UpRatePercent => Type switch { "301" => 1.103m, "302" => 1.480m, _ => null };
+    public bool ShowExpectations => _metric == "平均";
+    public string GoldExpectation => $"期望 {100m / GoldRatePercent:F1} 抽";
+    public string UpExpectation => UpRatePercent is { } rate ? $"期望 {100m / rate:F1} 抽" : "";
+    public string GoldExpectationHint => $"长期平均每个五星的抽数，按含保底综合概率 {GoldRatePercent:F3}% 折算。";
+    public string UpExpectationHint => Type switch
+    {
+        "301" => $"5.0 起含保底与捕获明光，按当期 UP 综合概率 {UpRatePercent:F3}% 折算。个人均值包含历史版本。",
+        "302" => $"按任一当期五星 UP 武器的综合概率 {UpRatePercent:F3}% 折算，不区分定轨选择。",
+        _ => ""
+    };
     public string LeftMetric { get; private set; } = "";
     public string RightMetric { get; private set; } = "";
     public string LeftLabel { get; private set; } = "";
@@ -44,8 +57,9 @@ public sealed class PoolViewModel : ObservableObject
     public int FourStarCount { get; }
     public string GoldCaption => $"五星记录 · {Analysis.Golds.Count:N0} 次";
     public ICommand MetricCommand { get; }
-    public PoolViewModel(PoolAnalysis analysis, IReadOnlyList<GachaRecord>? allRecords = null, WishCatalogService? catalog = null)
+    public PoolViewModel(PoolAnalysis analysis, IReadOnlyList<GachaRecord>? allRecords = null, WishCatalogService? catalog = null, string? warning = null)
     {
+        Warning = warning ?? "";
         Analysis = analysis; catalog ??= new(); _catalog = catalog;
         var records = (allRecords ?? []).Where(r => r.PoolType == Type).Select(catalog.ForAnalysis).ToArray();
         RebuildGoldItems();
@@ -73,7 +87,7 @@ public sealed class PoolViewModel : ObservableObject
             "区间" => (intervals.Length > 0 ? intervals.Min().ToString() : "暂无数据", intervals.Length > 0 ? intervals.Max().ToString() : "暂无数据", "最少出金抽数", "最多出金抽数"),
             _ => (AverageText, UpAverageText, "平均出金抽数", "UP 平均抽数")
         };
-        Raise(nameof(ShowRightMetric)); Raise(nameof(MetricTabs)); Raise(nameof(LeftMetric)); Raise(nameof(RightMetric)); Raise(nameof(LeftLabel)); Raise(nameof(RightLabel));
+        Raise(nameof(ShowExpectations)); Raise(nameof(ShowRightMetric)); Raise(nameof(MetricTabs)); Raise(nameof(LeftMetric)); Raise(nameof(RightMetric)); Raise(nameof(LeftLabel)); Raise(nameof(RightLabel));
     }
     public string Name => Analysis.Pool.Name;
     public string Type => Analysis.Pool.Type;
@@ -91,8 +105,12 @@ public sealed class PoolViewModel : ObservableObject
     public IReadOnlyList<FiveStarEntry> Recent => Analysis.Golds.Take(3).ToArray();
     public bool HasGold => Analysis.Golds.Count > 0;
     public string Note => Analysis.Note;
-    public string IntegrityNote => Analysis.PityIsLowerBound && Analysis.Total > 0 ? "未见前次五星，当前抽数仅为下限。" :
-        "按已保存记录计数；无法验证历史是否缺失。";
+    public string Warning { get; }
+    public string SampleNote => Analysis.Total == 0 ? "暂无可统计区间" :
+        Analysis.Golds.Count == 0 ? "未见前次五星 · 当前抽数仅为下限" :
+        $"完整出金区间 {Analysis.Golds.Reverse().Skip(1).Count(g => g.Pulls.HasValue)} · 首段仅为下限";
+    public string IntegrityNote => SampleNote + "。平均按可用记录计算，首段从档案起点计入，历史可能有缺失。" +
+        (Warning.Length == 0 ? "" : " " + Warning + "，请在设置中全量核对。");
     public string UpAverageText => Analysis.UpAverage is { } n ? n.ToString("F1") : "";
     public string MostUnluckyText => Analysis.Golds.Any(g => g.Pulls.HasValue) ? Analysis.Golds.Max(g => g.Pulls)?.ToString() + " 抽" : "暂无数据";
     public string LuckiestText => Analysis.Golds.Any(g => g.Pulls.HasValue) ? Analysis.Golds.Where(g => g.Pulls.HasValue).Min(g => g.Pulls)?.ToString() + " 抽" : "暂无数据";

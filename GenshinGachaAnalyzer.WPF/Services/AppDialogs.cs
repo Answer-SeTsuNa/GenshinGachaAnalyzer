@@ -51,12 +51,12 @@ public sealed class AppDialogs : IAppDialogs
     }
     public bool ConfirmImport(PreparedImport import) =>
         new ImportPreviewWindow { Owner = Owner, DataContext = new ImportPreviewViewModel(import) }.ShowDialog() == true;
-    public async Task<Core.Services.GachaCredential?> ChooseMiyousheCredentialAsync()
+    public async Task<Core.Services.MiyousheGrant?> ChooseMiyousheGrantAsync()
     {
         using var client = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         var dialog = new MiyousheLoginWindow(new Core.Services.MiyousheLoginService(client)) { Owner = Owner };
         dialog.ShowDialog(); await dialog.OperationReady;
-        return dialog.Credential;
+        return dialog.Grant;
     }
     public bool ConfirmClearAccount(string uid, int count) =>
         new ClearAccountWindow { Owner = Owner, DataContext = new ClearAccountViewModel(uid, count) }.ShowDialog() == true;

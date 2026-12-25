@@ -127,6 +127,109 @@ public sealed class MiyousheLoginTests
     [InlineData("x\r\nAuthorization: secret")]
     public void RejectsCookieHeaderInjection(string value) => Assert.Throws<UserFacingException>(() => new MiyousheSession("123", value));
 
+    [Fact]
+    public async Task WrongServerIsRejectedEvenForCorrectUid()
+    {
+        using var store = new TestDatabase();
+        using var client = new HttpClient(new Handler(_ => Json("""{"retcode":0,"data":{"region":"cn_qd01","list":[]}}""")));
+        var credential = new GachaCredential(new Dictionary<string,string> { ["region"]="cn_gf01" }) { ExpectedUid = "100000001" };
+        var error = await Assert.ThrowsAsync<UserFacingException>(() => new GachaLogService(client).FetchAsync(credential, store.Database));
+        Assert.Contains("服务器",error.Message);
+        Assert.Empty(store.Database.GetAccounts());
+    }
+
+    private static MiyousheGrant SampleGrant(bool remember = true) =>
+        new(new MiyousheSession("123", "SYNTHETIC_STOKEN_SECRET", "SYNTHETIC_MID"),
+            new("100000001", "cn_gf01", "合成账号", "天空岛"), remember);
+
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public async Task RememberIsPerUidEncryptedAndRecheckedOnEveryRefresh()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var store = new TestDatabase();
+        var grant = SampleGrant();
+        string uid = grant.Role.Uid;
+        int roles = 0, keys = 0;
+        using var client = new HttpClient(new Handler(request =>
+        {
+            Assert.True(MiyousheLoginService.IsOfficialPage(request.RequestUri!));
+            Assert.Contains("SYNTHETIC_STOKEN_SECRET", request.Headers.GetValues("Cookie").Single());
+            if (request.RequestUri!.AbsolutePath.EndsWith("getUserGameRolesByStoken"))
+            {
+                roles++;
+                return Json("""{"retcode":0,"data":{"list":[{"game_uid":"100000001","region":"cn_gf01","nickname":"新昵称","region_name":"天空岛"}]}}""");
+            }
+            keys++;
+            return Json("""{"retcode":0,"data":{"authkey":"SYNTHETIC_WISH_SECRET"}}""");
+        }));
+        MiyousheAuthorizations Reopen() => new(store.DirectoryPath, new(client));
+        var auth = Reopen();
+        auth.Accept(grant with { Remember = false });
+        Assert.True(auth.Available(uid));
+        Assert.False(Reopen().Available(uid));
+        await auth.RenewAsync(uid, default);
+        auth.Accept(grant);
+        Assert.DoesNotContain("SYNTHETIC", JsonSerializer.Serialize(grant) + grant);
+        string file = Assert.Single(Directory.GetFiles(store.DirectoryPath, "*.bin"));
+        Assert.DoesNotContain("SYNTHETIC", System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file)));
+        var opened = Reopen();
+        var result = await opened.RenewAsync(uid, default);
+        Assert.DoesNotContain("SYNTHETIC", JsonSerializer.Serialize(result.Credential) + result.Credential);
+        Assert.Equal("新昵称", result.Role.Nickname);
+        Assert.Equal(uid, result.Credential.ExpectedUid);
+        Assert.Equal(2, roles);
+        Assert.Equal(2, keys);
+        File.Copy(file, Path.Combine(store.DirectoryPath, "200000001.bin"));
+        await Assert.ThrowsAsync<UserFacingException>(() => opened.RenewAsync("200000001", default));
+        Assert.Equal(2, roles);
+        opened.Accept(grant with { Remember = false });
+        Assert.False(Reopen().Available(uid));
+        opened.Forget(uid);
+        Assert.False(opened.Available(uid));
+    }
+
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("network")]
+    [InlineData("differentRole")]
+    [InlineData("differentRegion")]
+    [InlineData("cancel")]
+    [InlineData("corrupt")]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public async Task OnlyOfficialExpiryDiscardsLocalLogin(string scenario)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var store = new TestDatabase();
+        using var client = new HttpClient(new Handler(req =>
+        {
+            Assert.EndsWith("getUserGameRolesByStoken", req.RequestUri!.AbsolutePath);
+            return scenario switch
+            {
+                "expired" => Json("""{"retcode":-100}"""),
+                "differentRole" => Json("""{"retcode":0,"data":{"list":[{"game_uid":"200000001","region":"cn_gf01","nickname":"其他","region_name":"天空岛"}]}}"""),
+                "differentRegion" => Json("""{"retcode":0,"data":{"list":[{"game_uid":"100000001","region":"cn_qd01","nickname":"其他","region_name":"世界树"}]}}"""),
+                "cancel" => throw new OperationCanceledException(),
+                _ => throw new HttpRequestException()
+            };
+        }));
+        var auth = new MiyousheAuthorizations(store.DirectoryPath, new(client));
+        auth.Accept(SampleGrant());
+        if (scenario == "corrupt") File.WriteAllBytes(Assert.Single(Directory.GetFiles(store.DirectoryPath, "*.bin")), [1,2,3]);
+        const string uid = "100000001";
+        if (scenario == "cancel") await Assert.ThrowsAnyAsync<OperationCanceledException>(() => auth.RenewAsync(uid, new(true)));
+        else if (scenario == "expired") await Assert.ThrowsAsync<LoginExpiredException>(() => auth.RenewAsync(uid, default));
+        else await Assert.ThrowsAsync<UserFacingException>(() => auth.RenewAsync(uid, default));
+        Assert.Equal(scenario != "expired", auth.Available(uid));
+    }
+
+    [Fact]
+    public void AuthenticationHeadersAndEncodedSecretsAreRedacted()
+    {
+        var message = """{"token":"NEVER_LOG","stoken_v2":"NEVER_LOG"} login_ticket%3DNEVER_LOG&cookie_token=NEVER_LOG""";
+        Assert.DoesNotContain("NEVER_LOG", DiagnosticLog.Sanitize(message + "\nCookie: stoken=NEVER_LOG; mid=NEVER_LOG\nAuthorization: Bearer NEVER_LOG"));
+    }
+
     private static HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text) };
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {

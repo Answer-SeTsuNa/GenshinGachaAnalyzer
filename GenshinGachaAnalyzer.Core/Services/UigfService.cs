@@ -96,7 +96,7 @@ public sealed class UigfService
         if (missingRanks > 0) warnings.Add($"{missingRanks} 条记录未提供有效星级：展示与分析按胡桃物品 ID 表补全，无法匹配的仍显示未知；原始星级字段不改写。");
         if (missingNames > 0) warnings.Add($"{missingNames} 条记录未提供名称：展示使用胡桃物品表，未匹配时显示物品 ID。");
         if (root.TryGetProperty("hkrpg", out _) || root.TryGetProperty("nap", out _) || root.TryGetProperty("hk4e_ugc", out _)) warnings.Add("文件中的其他游戏数据与千星奇域数据将忽略，仅导入原神普通祈愿 hk4e。");
-        warnings.Add("结构与字段已校验；UIGF 无法证明记录是否来自游戏，也无法证明历史记录完整。首个可见出金区间不计入平均值。");
+        warnings.Add("结构与字段已校验；UIGF 无法证明记录是否来自游戏，也无法证明历史记录完整。首个可见出金区间从档案起点计入平均，可能低于实际抽数。");
         var counts = records.GroupBy(r => (r.Uid, r.PoolType)).Select(g => new PoolCount(g.Key.Uid, PoolCatalog.NameOf(g.Key.PoolType), g.Count())).ToArray();
         progress?.Report(new(total, total, "预检完成，等待确认"));
         return new(version, accounts.DistinctBy(a => a.Uid).ToList().AsReadOnly(), records.AsReadOnly(), Array.AsReadOnly(counts), warnings.Distinct().ToList().AsReadOnly());

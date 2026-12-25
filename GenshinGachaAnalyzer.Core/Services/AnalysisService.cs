@@ -38,12 +38,12 @@ public sealed class AnalysisService(IBannerProvider banners, WishCatalogService?
             golds = golds.Select(g => g.Pulls is { } n ? g with
             { Percentile = 100d * (personalIntervals.Count(v => v < n) + 0.5 * personalIntervals.Count(v => v == n)) / personalIntervals.Length } : g).ToList();
         int? pity = records.Length == 0 || !intervalKnown ? null : pulls;
-        bool lowerBound = false;
-        if (pity > pool.HardPity) pity = null;
+        if (pity >= pool.HardPity) pity = null;
+        bool lowerBound = pity.HasValue && !havePreviousGold;
         string guarantee = "";
         if (pool.Type == "301")
         {
-            bool? lastUp = intervalKnown && golds.Count > 0 ? banners.IsUp(golds[^1].Record) : null;
+            bool? lastUp = pity.HasValue && golds.Count > 0 ? banners.IsUp(golds[^1].Record) : null;
             guarantee = lastUp switch { true => "小保底", false => "大保底", null => "UP 信息不足，仅显示抽数" };
         }
         else if (pool.Type == "500") guarantee = "当期选择未知，不推导大小保底";
@@ -60,7 +60,7 @@ public sealed class AnalysisService(IBannerProvider banners, WishCatalogService?
         var observedCycles = new Dictionary<string, int>();
         if (pool.Type is "301" or "302")
         {
-            int count = 0, sinceGold = 0; bool seenUp = false, known = true;
+            int count = 0, sinceGold = 0; bool seenUp = false, known = true, lost = false;
             foreach (var r in records)
             {
                 count++; sinceGold++; if (r.RankType is not ("3" or "4" or "5")) known = false;
@@ -68,7 +68,8 @@ public sealed class AnalysisService(IBannerProvider banners, WishCatalogService?
                 if (sinceGold > pool.HardPity) known = false;
                 sinceGold = 0;
                 bool? up = banners.IsUp(r);
-                if (up is null) known = false;
+                if (up is null || up == false && lost) known = false;
+                lost = up == false;
                 if (up != true) continue;
                 if (!seenUp && known && count <= pool.HardPity * 2) observedCycles[r.Id] = count;
                 seenUp = true; count = 0;
@@ -82,10 +83,11 @@ public sealed class AnalysisService(IBannerProvider banners, WishCatalogService?
             golds.AsEnumerable().Reverse().ToList().AsReadOnly(), Array.AsReadOnly(histogram), golds.LastOrDefault()?.Percentile)
             { UpCycles = cycles, UpAverage = cycles.Length == 0 ? null : cycles.Average() };
     }
-    private IEnumerable<KeyValuePair<string, int>> CompleteUpCycles(IEnumerable<GachaRecord> records, PoolDefinition pool)
+    // 输入为单一共享保底池的时间正序分析副本。历史页与总览共用同样的完整性检查。
+    internal IEnumerable<KeyValuePair<string, int>> CompleteUpCycles(IEnumerable<GachaRecord> records, PoolDefinition pool)
     {
         if (pool.Type is not ("301" or "302")) yield break;
-        bool haveUp = true, known = true; int pulls = 0, goldPulls = 0;
+        bool haveUp = true, known = true, lost = false; int pulls = 0, goldPulls = 0;
         foreach (var r in records)
         {
             pulls++; goldPulls++;
@@ -95,6 +97,8 @@ public sealed class AnalysisService(IBannerProvider banners, WishCatalogService?
             if (goldPulls > pool.HardPity) known = false;
             goldPulls = 0;
             bool? up = banners.IsUp(r);
+            if (up == false && lost) known = false;
+            lost = up == false;
             if (up is null) { haveUp = false; known = true; pulls = 0; }
             else if (up == true)
             {

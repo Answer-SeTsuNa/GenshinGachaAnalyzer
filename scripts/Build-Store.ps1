@@ -31,7 +31,7 @@ Get-ChildItem -LiteralPath $published -File -Recurse | ForEach-Object {
 if ($LASTEXITCODE -ne 0) { throw '无法规范开发预览入口的完整性标记。' }
 $assets = Join-Path $layout 'StoreAssets'; [IO.Directory]::CreateDirectory($assets) | Out-Null
 Add-Type -AssemblyName System.Drawing
-$source = [Drawing.Image]::FromFile((Join-Path $storeRoot 'GenshinGachaAnalyzer.WPF/Resources/AppIcon.png'))
+$source = [Drawing.Image]::FromFile((Join-Path $storeRoot 'GenshinGachaAnalyzer.WPF/Resources/App.rounded.png'))
 try {
     foreach ($spec in @(@('StoreLogo',50,50),@('Square44x44Logo',44,44),@('Square150x150Logo',150,150),@('Wide310x150Logo',310,150))) {
         $bitmap = [Drawing.Bitmap]::new([int]$spec[1],[int]$spec[2]); $graphics = [Drawing.Graphics]::FromImage($bitmap)

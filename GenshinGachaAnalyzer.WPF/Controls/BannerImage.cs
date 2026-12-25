@@ -15,7 +15,9 @@ public sealed class BannerImage : Grid
     private static readonly Queue<string> Order = new();
     private static readonly SemaphoreSlim Slots = new(2);
     private readonly Image _image = new() { Stretch = Stretch.Uniform };
-    private readonly TextBlock _placeholder = new() { Text = "✦  正在展开祈愿画卷…", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 15 };
+    private const string Missing = "暂无本期祈愿图，可在设置中更新卡池资料";
+    private readonly TextBlock _placeholder = new() { Text = Missing, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 15 };
+    internal bool HasImage => _image.Source is not null;
     private int _request;
     public BannerImage()
     {
@@ -37,7 +39,7 @@ public sealed class BannerImage : Grid
         }
         _image.Source = null; _placeholder.Visibility = Visibility.Visible;
         _placeholder.Text = "✦  正在展开祈愿画卷…";
-        if (file is null || file != Path.GetFileName(file)) { _placeholder.Text = "该期卡池图片未收录"; return; }
+        if (string.IsNullOrWhiteSpace(file) || file != Path.GetFileName(file)) { _placeholder.Text = Missing; return; }
         var bitmap = await Task.Run(async () =>
         {
             lock (Cache) { if (Cache.TryGetValue(file, out var saved)) return saved; }

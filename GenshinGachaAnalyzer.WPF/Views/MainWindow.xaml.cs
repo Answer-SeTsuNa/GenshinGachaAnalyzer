@@ -5,6 +5,20 @@ using GenshinGachaAnalyzer.WPF.ViewModels;
 namespace GenshinGachaAnalyzer.WPF.Views;
 public partial class MainWindow : Window
 {
+    public static readonly DependencyProperty CompactNavigationProperty =
+        DependencyProperty.Register(nameof(CompactNavigation), typeof(bool), typeof(MainWindow));
+    public bool CompactNavigation => (bool)GetValue(CompactNavigationProperty);
+    private void LayoutResized(object sender, SizeChangedEventArgs e)
+    {
+        bool compact = e.NewSize.Width < 1320;
+        SetValue(CompactNavigationProperty, compact);
+        Rail.Width = compact ? 70 : 176;
+        ThemeQuick.Visibility = compact || e.NewSize.Height < 690 ? Visibility.Collapsed : Visibility.Visible;
+        var captions = e.NewSize.Width < 980 ? Visibility.Collapsed : Visibility.Visible;
+        GameCaption.Visibility = LinkCaption.Visibility = ImportCaption.Visibility = ExportCaption.Visibility = captions;
+        AccountSummary.Visibility = e.NewSize.Width < 1280 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private HwndSource? _source;
     public MainWindow(MainViewModel viewModel)
     {

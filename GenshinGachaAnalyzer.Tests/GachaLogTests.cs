@@ -19,6 +19,97 @@ public sealed class GachaLogTests
         } } }
     });
     private const string Empty = "{\"retcode\":0,\"data\":{\"region\":\"cn_gf01\",\"list\":[]}}";
+    private static string Batch(params int[] ids) => JsonSerializer.Serialize(new
+    {
+        retcode = 0, data = new { region = "cn_gf01", list = ids.Select(n => new
+        {
+            id = n.ToString(), uid = "100000001", gacha_type = n % 2 == 0 ? "400" : "301",
+            item_id = "10001", rank_type = "5", time = "2025-01-01 00:00:00"
+        }) }
+    });
+
+    [Fact]
+    public async Task InterruptedFullScanMustResumeBeyondOldBoundaryAfterRestart()
+    {
+        using var store = new TestDatabase();
+        store.Database.Insert([TestData.Record("20", "400", "5")]);
+        int calls = 0;
+        using var client = new HttpClient(new Handler((_, _) => Task.FromResult(++calls == 1
+            ? Json(Batch(20)) : new HttpResponseMessage(HttpStatusCode.Forbidden))));
+        await Assert.ThrowsAsync<UserFacingException>(() => new GachaLogService(client).FetchAsync(Credential, store.Database, fullScan: true));
+        int pages = 0;
+        using var again = new HttpClient(new Handler((_, _) => Task.FromResult(Json(++pages switch
+        {
+            1 => Batch(20), 2 => Batch(19), _ => Empty
+        }))));
+        var result = await new GachaLogService(again).FetchAsync(Credential, new DatabaseService(store.Database.DatabasePath));
+        Assert.Equal(1, result.Added);
+        Assert.Equal(6, pages);
+        Assert.False(store.Database.PoolChecks(result.Uid!)["301"].Pending);
+    }
+
+    [Fact]
+    public async Task IncrementalStopsAtExistingSharedPoolIdAndDoesNotSkipTheRestOfThePage()
+    {
+        using var store = new TestDatabase();
+        store.Database.Insert(Enumerable.Range(1, 3000).Where(n => n != 2999)
+            .Select(n => TestData.Record(n.ToString(), n % 2 == 0 ? "400" : "301", "5")).ToArray());
+        int requests = 0;
+        using var client = new HttpClient(new Handler((request, _) =>
+        {
+            requests++;
+            Assert.Contains("end_id=0", request.RequestUri!.Query);
+            return Task.FromResult(Json(request.RequestUri.Query.Contains("gacha_type=301") ? Batch(3001, 3000, 2999) : Empty));
+        }));
+        var service = new GachaLogService(client);
+        var first = await service.FetchAsync(Credential, store.Database);
+        Assert.Equal(2, first.Added); Assert.Equal(1, first.Duplicates); Assert.Equal(4, requests);
+        var second = await service.FetchAsync(Credential, new DatabaseService(store.Database.DatabasePath));
+        Assert.Equal(0, second.Added); Assert.Equal(3, second.Duplicates); Assert.Equal(8, requests);
+        Assert.Equal(3001, store.Database.GetRecords("100000001").Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RetryDoesNotStopAtPartiallySavedNewHistory(bool hasOlderData)
+    {
+        using var store = new TestDatabase();
+        if (hasOlderData) store.Database.Insert([TestData.Record("17", "301", "5")]);
+        int requests = 0;
+        using var client = new HttpClient(new Handler((_, _) => Task.FromResult(++requests == 1
+            ? Json(Batch(20, 19)) : new HttpResponseMessage(HttpStatusCode.Forbidden))));
+        await Assert.ThrowsAsync<UserFacingException>(() => new GachaLogService(client).FetchAsync(Credential, store.Database));
+        Assert.True(store.Database.PoolChecks("100000001")["301"].Pending);
+        int retry = 0;
+        using var again = new HttpClient(new Handler((_, _) => Task.FromResult(Json(++retry switch
+        {
+            1 => Batch(21, 20, 19), 2 => Batch(18, 17), _ => Empty
+        }))));
+        var result = await new GachaLogService(again).FetchAsync(Credential, new DatabaseService(store.Database.DatabasePath));
+        Assert.Equal(hasOlderData ? 5 : 6, retry);
+        Assert.False(store.Database.PoolChecks(result.Uid!)["301"].Pending);
+        Assert.NotNull(store.Database.PoolChecks(result.Uid!)["301"].CheckedAt);
+        Assert.Equal(5, store.Database.GetRecords(result.Uid!).Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FullScanOrConflictingBoundaryContinuesToOlderPages(bool fullScan)
+    {
+        using var store = new TestDatabase();
+        store.Database.Insert([TestData.Record("20", "400", fullScan ? "5" : "4")]);
+        int requests = 0;
+        using var client = new HttpClient(new Handler((_, _) => Task.FromResult(Json(++requests switch
+        {
+            1 => Batch(20), 2 => Batch(19), _ => Empty
+        }))));
+        var result = await new GachaLogService(client).FetchAsync(Credential, store.Database, fullScan: fullScan);
+        Assert.Equal(1, result.Added); Assert.Equal(6, requests);
+        Assert.Equal(fullScan ? 0 : 1, result.ConflictIds.Count);
+        Assert.Equal(!fullScan, store.Database.PoolChecks(result.Uid!)["301"].Conflicts);
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -14,6 +14,8 @@ public sealed class WishCatalogUpdateService(HttpClient client, string cachePath
     public const string EventUrl = "https://raw.githubusercontent.com/SnapHutaoRemasteringProject/Snap.Metadata/main/Genshin/CHS/GachaEvent.json";
     public const string OfficialBaseUrl = "https://operation-webstatic.mihoyo.com/gacha_info/hk4e/cn_gf01";
     public const string OfficialListUrl = OfficialBaseUrl + "/gacha/list.json";
+    // 公告接口缺少 uid 时只返回常驻公告。固定占位 1，不读取或传递任何玩家标识。
+    public const string AnnouncementUrl = "https://hk4e-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnList?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1&uid=1";
     private const int MaxBytes = 8 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     public CatalogSnapshot? LoadCache(WishCatalogService catalog)
@@ -73,6 +75,18 @@ public sealed class WishCatalogUpdateService(HttpClient client, string cachePath
                         if (active.Count > 10) throw new InvalidDataException();
                     }
                     if (active.Count == 0) throw new InvalidDataException();
+                    if (active.Any(e => e.BannerFile is null))
+                    {
+                        using var imageTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                        imageTimeout.CancelAfter(TimeSpan.FromSeconds(6));
+                        try
+                        {
+                            using var announcements = await ReadAsync(new(HttpMethod.Get, AnnouncementUrl), imageTimeout.Token);
+                            active = AttachAnnouncements(active, announcements.RootElement);
+                        }
+                        catch (Exception error) when (RecoverableSourceError(error) && !timeout.IsCancellationRequested)
+                        { /* 公告不可用时保留已取得的官方排期。 */ }
+                    }
                     Validate(new(DateTimeOffset.UtcNow, items.Values.ToArray(), active.ToArray()));
                     merged = merged.Where(e => !active.Any(a => a.Type == e.Type && a.From < e.To && e.From < a.To))
                         .Concat(active).ToArray();
@@ -119,8 +133,42 @@ public sealed class WishCatalogUpdateService(HttpClient client, string cachePath
         var known = previous.FirstOrDefault(e => e.Type == type && (e.From - from).Duration() < TimeSpan.FromMinutes(15)
             && (e.To - to).Duration() < TimeSpan.FromMinutes(15));
         string name = System.Text.RegularExpressions.Regex.Replace(detail.GetProperty("title").GetString()!, "<[^>]+>", "");
-        return new(name, known?.Version ?? "官方排期", known?.Order ?? 0, type, from, to, gold, purple,
+        var result = new WishEvent(name, known?.Version ?? "官方排期", known?.Order ?? 0, type, from, to, gold, purple,
             known?.BannerFile, known?.BannerUrl, known?.BannerAlternate);
+        return detail.TryGetProperty("banner", out var image) && image.ValueKind == JsonValueKind.String &&
+            image.GetString() is string url && IsOfficialAsset(url) ? WithImage(result, url) : result;
+    }
+    private static WishEvent WithImage(WishEvent e, string url) => e with
+    {
+        BannerFile = ImageFile(url), BannerUrl = url, BannerAlternate = e.BannerUrl != url ? e.BannerUrl : e.BannerAlternate
+    };
+    private static string ImageFile(string url) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..20].ToLowerInvariant()
+        + (new Uri(url).AbsolutePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg");
+
+    private static List<WishEvent> AttachAnnouncements(List<WishEvent> events, JsonElement root)
+    {
+        if (root.GetProperty("retcode").GetInt32() != 0) return events;
+        var images = new List<(string Title, DateTime End, string Url)>();
+        foreach (var group in root.GetProperty("data").GetProperty("list").EnumerateArray())
+        foreach (var item in group.GetProperty("list").EnumerateArray())
+        {
+            if (item.TryGetProperty("subtitle", out var subtitle) && subtitle.GetString() is string title &&
+                item.TryGetProperty("banner", out var image) && image.GetString() is string url && IsOfficialAsset(url) &&
+                item.TryGetProperty("end_time", out var until) && DateTime.TryParseExact(until.GetString(), "yyyy-MM-dd HH:mm:ss",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var end))
+                images.Add((title, end, url));
+        }
+        return events.Select(e =>
+        {
+            if (e.BannerFile != null) return e;
+            int close = e.Name.IndexOf('」');
+            if (!e.Name.StartsWith('「') || close < 2) return e;
+            string name = e.Name[..(close + 1)];
+            var urls = images.Where(i => i.End == e.To.DateTime && (i.Title == name + "祈愿" || i.Title == name + "活动祈愿"))
+                .Select(i => i.Url).Distinct().ToArray();
+            return urls.Length == 1 ? WithImage(e, urls[0]) : e;
+        }).ToList();
     }
     public static WishEvent[] ParseEvents(JsonElement root)
     {
@@ -131,7 +179,7 @@ public sealed class WishCatalogUpdateService(HttpClient client, string cachePath
             if (type is not ("301" or "400" or "302" or "500")) continue;
             string? banner = e.TryGetProperty("Banner", out var b) ? b.GetString() : null;
             string? alternate = e.TryGetProperty("Banner2", out var a) ? a.GetString() : null;
-            string? file = IsOfficialAsset(banner) ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(banner!)))[..20].ToLowerInvariant() + (new Uri(banner!).AbsolutePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg") : null;
+            string? file = IsOfficialAsset(banner) ? ImageFile(banner!) : IsOfficialAsset(alternate) ? ImageFile(alternate!) : null;
             events.Add(new(e.GetProperty("Name").GetString()!, e.GetProperty("Version").GetString()!, e.GetProperty("Order").GetInt32(), type,
                 e.GetProperty("From").GetDateTimeOffset(), e.GetProperty("To").GetDateTimeOffset(),
                 e.GetProperty("UpOrangeList").EnumerateArray().Select(i => i.ToString()).ToArray(), e.GetProperty("UpPurpleList").EnumerateArray().Select(i => i.ToString()).ToArray(),

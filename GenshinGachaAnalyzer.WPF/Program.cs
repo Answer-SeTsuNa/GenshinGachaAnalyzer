@@ -19,13 +19,18 @@ internal static class Program
         {
             Environment.ExitCode = 2; return;
         }
+        // 双进程回归只共享测试锁，两个进程各用全新的合成档案，绝不共用真实档案锁。
+        string scope = verify && args.Contains("--verify-instance-pair")
+            ? Path.GetDirectoryName(directory) + "|verify-instance-pair" : directory;
+        using var gate = new InstanceGate(scope, verify);
+        if (!gate.Enter()) return;
         DiagnosticLog.Configure(Path.Combine(directory, "logs"));
         DiagnosticLog.Info($"启动入口：{typeof(Program).Assembly.GetName().Version!.ToString(3)}；进程 {Environment.ProcessId}；{Environment.ProcessPath}");
         DiagnosticLog.Info($"进程完整性级别：{ProcessSecurity.IntegrityLevel()?.ToString() ?? "未知"}；数据目录：{directory}");
         try
         {
             StartupCompatibility.Initialize();
-            RunApplication();
+            RunApplication(gate);
         }
         catch (Exception error)
         {
@@ -38,10 +43,10 @@ internal static class Program
 
     // 避免 JIT 提前初始化 WPF 渲染依赖，兼容策略必须先执行。
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void RunApplication()
+    private static void RunApplication(InstanceGate gate)
     {
         DiagnosticLog.Info("启动阶段：构造应用");
-        var app = new App();
+        var app = new App { Gate = gate };
         DiagnosticLog.Info("启动阶段：读取 WPF 资源");
         app.InitializeComponent();
         DiagnosticLog.Info("启动阶段：进入消息循环");

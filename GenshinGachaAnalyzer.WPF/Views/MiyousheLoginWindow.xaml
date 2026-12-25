@@ -3,7 +3,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <StackPanel><TextBlock Text="登录米游社获取" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="无需启动游戏 · 仅用于获取你选择账号的祈愿记录" Style="{StaticResource MutedText}" Margin="0,8,0,18"/></StackPanel>
   <Border Grid.Row="1" Background="{DynamicResource Selected}" CornerRadius="12" Padding="18" Margin="0,0,0,18">
-   <StackPanel><TextBlock Text="隐私优先 · 登录信息不上传给开发者" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource SelectedText}"/><TextBlock Text="登录由米哈游官方服务完成。密码只在官方页面填写；本工具不收集或保存密码。登录凭据仅用于本次获取，不写入设置、档案或诊断日志；祈愿记录仍只保存在本机。" TextWrapping="Wrap" Margin="0,9,0,0"/><TextBlock Text="网页登录使用独立隐私会话，官方网页及验证码的数据处理遵循米哈游相关政策。本工具没有接收登录信息的开发者服务器，不默认记住登录。" TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,8,0,0"/></StackPanel>
+   <StackPanel><TextBlock Text="隐私优先 · 登录信息不上传给开发者" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource SelectedText}"/><TextBlock Text="登录由米哈游官方服务完成。密码只在官方页面填写；本工具不收集或保存密码。可选择将登录令牌仅加密保存在本机。刷新时令牌只发给米哈游官方验证，不上传至开发者或第三方服务器。" TextWrapping="Wrap" Margin="0,9,0,0"/><TextBlock Text="网页登录使用独立隐私会话，官方网页及验证码的数据处理遵循米哈游相关政策。本工具没有接收登录信息的开发者服务器，不默认记住登录。" TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,8,0,0"/></StackPanel>
   </Border>
   <Grid Grid.Row="2">
    <StackPanel x:Name="ConsentPanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
@@ -34,6 +34,8 @@
      </StackPanel>
     </Border>
     <ComboBox x:Name="RolePicker" DisplayMemberPath="Display" Margin="0,0,0,18" AutomationProperties.Name="选择米游社绑定的原神账号"/>
+    <CheckBox x:Name="RememberLogin" Content="记住此账号的米游社登录（本机加密）" Margin="0,0,0,6"/>
+    <TextBlock Text="勾选后重启仍可刷新，可在设置中退出。未勾选则仅本次运行有效，并移除此 UID 以前保存的登录。" Style="{StaticResource MutedText}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,14"/>
     <WrapPanel><Button x:Name="FetchButton" Content="开始获取祈愿记录" Click="FetchClick" Style="{StaticResource PrimaryButton}" Margin="0,0,12,0"/><Button Content="换一个登录账号" Click="QrClick"/></WrapPanel>
    </StackPanel>
   </Grid>

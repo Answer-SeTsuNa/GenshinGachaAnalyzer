@@ -8,7 +8,19 @@ namespace GenshinGachaAnalyzer.WPF.ViewModels;
 
 public sealed record SectionTab(string Name, bool IsSelected)
 {
-    public string Glyph => Name switch { "总览" => "◈", "历史" => "▤", "角色" => "♙", "武器" => "⚔", "复刻日历" => "◷", "我的" => "♡", "平均" => "≈", "数量" => "#", "区间" => "↔", "抽卡足迹" => "✦", _ => "◷" };
+    public string NavIcon => Name switch
+    {
+        "总览" => "\uE80F",
+        "历史" => "\uE81C",
+        "角色" => "\uE716",
+        "武器" => "\uE945",
+        "复刻日历" => "\uE787",
+        "祈愿规划" => "\uE9D9",
+        "概率速查" => "\uE9D2",
+        "我的" => "\uE77B",
+        _ => "\uE713"
+    };
+    public string Glyph => Name switch { "总览" => "◈", "历史" => "▤", "角色" => "♙", "武器" => "⚔", "复刻日历" => "◷", "祈愿规划" => "✧", "概率速查" => "%", "我的" => "♡", "平均" => "≈", "数量" => "#", "区间" => "↔", "抽卡足迹" => "✦", _ => "◷" };
 }
 public sealed record FilterOption(string Value, string Name) { public override string ToString() => Name; }
 public class ItemDisplayViewModel(WishItem item) : ObservableObject
@@ -72,7 +84,25 @@ public sealed class HistoryGroupViewModel(WishHistoryGroup group, WishCatalogSer
     public string Pool => Group.Pool;
     public string Period => Group.Period;
     public string DateText => $"{Group.From:yyyy-MM-dd} — {Group.To:yyyy-MM-dd}";
-    public string CountText => Group.Records.Count == 0 ? "无抽卡信息" : $"{Group.Records.Count:N0} 抽";
+    public string CountText => Group.Records.Count == 0 ? "无抽卡信息" :
+        Group.HasTypeMismatch ? "池号有冲突" :
+        Group.Event?.Type is "301" or "400" ? Group.SharedPity is int pity
+            ? $"已垫{(Group.PityIsLowerBound ? "至少" : "")} {pity} 抽" : "垫抽未知"
+        : $"本池共 {Group.Records.Count:N0} 抽";
+    public string? BreakdownText => Group.HasTypeMismatch ? "限定五星与原池号不符，其他抽数归属待核对" :
+        Group.Event?.Type is "301" or "400" && HasRecords ? $"本池共 {Group.Records.Count:N0} 抽 · 同期双池共享垫抽" : null;
+    public bool HasBreakdown => BreakdownText is not null;
+    public string? AttributionText => Group.Event?.Type is "301" or "400"
+        ? $"角色活动祈愿{(Group.Event.Type == "400" ? "-2" : "")}（{Group.Event.Type}）" + (Group.HasTypeMismatch
+            ? " · 限定五星与排期不符，保留全部原池号，请核对数据来源。"
+            : " · 两个角色池共享垫抽，出五星就清零。统计到本期最后一抽。" +
+              (Group.LastUp is { InBanner: int local, SharedCycle: int total }
+                ? "\n" + (Group.PullsToOffBanner is int lost
+                    ? $"第 {lost} 抽歪了，再抽 {total - lost} 次拿到 UP，合计 {total} 抽。"
+                    : $"最近一次抽到 UP 用了 {total} 抽。") +
+                  (local == total ? "" : $"其中本期本池 {local} 抽，另一个角色池或往期 {total - local} 抽。")
+                : ""))
+        : null;
     public bool HasRecords => Group.Records.Count > 0;
     public string SummaryText => Group.Records.Count == 0 ? "无抽卡信息 · 已收录卡池排期与 UP 名单" : $"{Group.Records.Count:N0} 抽 · 五星 {Group.Records.Count(r => catalog.Resolve(r).Rank == "5")} · 四星 {Group.Records.Count(r => catalog.Resolve(r).Rank == "4")} · 三星 {Group.Records.Count(r => catalog.Resolve(r).Rank == "3")}";
     public string? BannerFile => Group.Event?.BannerFile;
@@ -82,7 +112,7 @@ public sealed class HistoryGroupViewModel(WishHistoryGroup group, WishCatalogSer
     public IReadOnlyList<HistoryUpItemViewModel> GoldItems => BannerItems.Where(i => i.Rank == "5").ToArray();
     public IReadOnlyList<HistoryUpItemViewModel> PurpleItems => BannerItems.Where(i => i.Rank == "4").ToArray();
     public IReadOnlyList<HistoryUpItemViewModel> BannerItems => Group.Event is null ? [] : Group.Event.UpGold.Concat(Group.Event.UpPurple).Select(id => new HistoryUpItemViewModel(catalog.Resolve(id), Group.Records.Count(r => catalog.Resolve(r).Id == id))).ToArray();
-    public string UpLabel => Group.Event is null ? "未匹配到排期，仅展示原始记录" : Group.Event.Type == "500" ? "当期集录候选 · 不代表命定选择" : "当期 UP · 卡池信息，不代表命定选择";
+    public string UpLabel => AttributionText ?? (Group.Event is null ? "未匹配到排期，仅展示原始记录" : Group.Event.Type == "500" ? "当期集录候选 · 不代表命定选择" : "当期 UP · 卡池信息，不代表命定选择");
     public IReadOnlyList<ItemDisplayViewModel> UpItems => Group.Event is null ? [] : Group.Event.UpGold.Concat(Group.Event.UpPurple).Select(id => new ItemDisplayViewModel(catalog.Resolve(id))).ToArray();
     public IReadOnlyList<CollectionSection> Sections => new[] { "5", "4", "3", "未知" }.Select(rank =>
         new CollectionSection(rank == "未知" ? "星级未知" : rank + " 星记录", "记录中的获取数量", catalog.Summarize(Group.Records.Where(r => catalog.Resolve(r).Rank == rank)).Select(s => new CollectionItemViewModel(s)).ToArray())).Where(s => s.Items.Count > 0).ToArray();
@@ -155,6 +185,16 @@ public sealed class HistoryViewModel : ObservableObject
         SelectedGroup = Groups.FirstOrDefault(g => g.Group.Key == key) ?? Groups.FirstOrDefault();
         Raise(nameof(Groups)); Raise(nameof(ResultText)); Raise(nameof(HasGroups));
     }
+    internal void RestoreSelection(HistoryViewModel previous)
+    {
+        TimelineMode = previous.TimelineMode;
+        SelectedPool = previous.SelectedPool;
+        SelectedEra = previous.SelectedEra;
+        Search = previous.Search;
+        ShowSummary = previous.ShowSummary;
+        if (previous.SelectedGroup is { } selected && Groups.FirstOrDefault(g => g.Group.Key == selected.Group.Key) is { } match)
+            SelectedGroup = match;
+    }
     private void LoadGroup() { _filteredRecords = SelectedGroup?.Group.Records ?? []; PageIndex = 1; LoadPage(); }
     private void LoadPage()
     {
@@ -180,17 +220,30 @@ public sealed class CollectionViewModel : ObservableObject
     public IReadOnlyList<CollectionSection> Sections { get; private set; } = [];
     public string SummaryText => $"{_items.Select(i => i.Item.Id).Distinct().Count()} 种{Kind} · {_items.Sum(i => i.Count):N0} 次获取 · 只统计所选 UID 的祈愿记录";
     public bool HasItems => Sections.Any(s => s.Items.Count > 0);
-    public CollectionItemViewModel? SelectedItem { get => _selectedItem; private set { Set(ref _selectedItem, value); Raise(nameof(HasSelection)); Raise(nameof(SelectedRecords)); } }
+    public CollectionItemViewModel? SelectedItem { get => _selectedItem; private set { Set(ref _selectedItem, value); Raise(nameof(HasSelection)); Raise(nameof(SelectedRecords)); Raise(nameof(CanReview)); } }
     public bool HasSelection => SelectedItem is not null;
     public IReadOnlyList<RecordRowViewModel> SelectedRecords => SelectedItem?.Summary.Records.Take(100).Select(r => new RecordRowViewModel(r, _catalog)).ToArray() ?? [];
     public string SelectionNote => SelectedItem?.Count > 100 ? "展示最近 100 次，可在历史页按物品名查看全部记录。" : "记录内获取次数，不代表命座、精炼或当前持有数量。";
     public ICommand SelectItemCommand { get; }
+    public bool CanReview => Kind == "角色" && SelectedItem?.Summary.Records.Any(r => r.PoolType == "301" && _catalog.IsCurrentUp(r) == true) == true;
+    public ICommand ReviewRoleCommand { get; }
     public ICommand CloseSelectionCommand { get; }
     public CollectionViewModel(MainViewModel shell, IReadOnlyList<GachaRecord> records, WishCatalogService catalog, string kind)
     {
         Shell = shell; Kind = kind; _catalog = catalog; _items = catalog.Summarize(records, kind); _sort = Sorts[0];
         SelectItemCommand = new RelayCommand(p => { if (p is CollectionItemViewModel item) { SelectedItem = item; Raise(nameof(SelectionNote)); } }); Apply();
         CloseSelectionCommand = new RelayCommand(_ => SelectedItem = null);
+        ReviewRoleCommand = new AsyncCommand(async () =>
+        {
+            if (SelectedItem is not { } current) return;
+            Shell.ShowSection("祈愿规划");
+            await Shell.NavigationReady;
+            if (Shell.CurrentPage is PlannerViewModel planner && planner.Roles.FirstOrDefault(t => t.Id == current.Id) is { } role)
+            {
+                planner.Role = role;
+                planner.Show("命座复盘");
+            }
+        }, Shell.ReportError, () => CanReview && Shell.IsIdle);
     }
     private void Apply()
     {

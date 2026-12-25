@@ -18,7 +18,8 @@
     <Content Include="Resources/Items/sources.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Resources/Quality/*.png" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Resources/App.ico" />
-    <Resource Include="Resources/AppIcon.png" />
+    <Resource Include="Resources/App.rounded.png" />
+    <Resource Include="Resources/WishReference.png" />
     <Resource Include="Resources/Elements/*.png" />
     <Content Include="Resources/Elements/sources.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Resources/Banners/*" CopyToOutputDirectory="PreserveNewest" />

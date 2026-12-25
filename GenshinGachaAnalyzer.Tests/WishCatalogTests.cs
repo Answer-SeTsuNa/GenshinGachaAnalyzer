@@ -34,6 +34,106 @@ public sealed class WishCatalogTests
         Assert.Equal(2, groups.Count); Assert.Contains(groups, g => g.Name == "第二角色池");
     }
     [Fact]
+    public void DualBannersSeparate220PullsAndExcludePullsAfterUpFromCost()
+    {
+        var catalog = new WishCatalogService();
+        var records = Enumerable.Range(1, 220).Select(n =>
+            TestData.Record(n.ToString(), n <= 70 ? "301" : "400", n is 70 or 140 or 210 ? "5" : "3") with
+            {
+                Time = new(2026, 9, 25), ItemId = n switch
+                {
+                    70 => "10000143", 140 => "10000016", 210 => "10000140", _ => "11301"
+                }
+            }).Reverse().ToArray();
+        var groups = catalog.BuildHistory(records).Where(g => g.Records.Count > 0).ToArray();
+        var first = Assert.Single(groups, g => g.Name == "煦风欢舞时");
+        var second = Assert.Single(groups, g => g.Name == "涌浪叙歌");
+        Assert.Equal(70, first.Records.Count); Assert.Equal(150, second.Records.Count);
+        Assert.All(second.Records, r => Assert.Equal("400", r.GachaType));
+        Assert.Equal(new CharacterUpBreakdown(140, 140, 10), second.LastUp);
+        Assert.Equal(220, groups.SelectMany(g => g.Records).Select(r => r.Id).Distinct().Count());
+        var shared = new AnalysisService(new CatalogBannerProvider(catalog), catalog).Analyze(records, PoolCatalog.MainPools[0]);
+        Assert.Equal(10, shared.Pity); Assert.Equal(new[] { 70, 140 }, shared.UpCycles);
+
+        var samePool = records.Select(r => r with { GachaType = "400", ItemId = r.Id == "70" ? "10000016" :
+            r.Id == "140" ? "10000140" : "11301", RankType = r.Id is "70" or "140" ? "5" : "3" });
+        var single = Assert.Single(catalog.BuildHistory(samePool), g => g.Records.Count > 0);
+        Assert.Equal(220, single.Records.Count);
+        Assert.Equal(new CharacterUpBreakdown(140, 140, 80), single.LastUp);
+    }
+
+    [Fact]
+    public void PityResetsOnAnyGoldInEitherBannerAndNotOnUpOnly()
+    {
+        var catalog = new WishCatalogService();
+        var records = Enumerable.Range(1, 172).Select(n =>
+            TestData.Record(n.ToString(), "301", n is 70 or 138 ? "5" : "3") with
+            {
+                Time = new(2026, 9, 25),
+                ItemId = n switch { 70 => "10000016", 138 => "10000143", _ => "11301" }
+            }).Reverse().ToList();
+        var group = Assert.Single(catalog.BuildHistory(records), g => g.Records.Count > 0);
+        Assert.Equal(new CharacterUpBreakdown(138, 138, 34), group.LastUp);
+        Assert.Equal(70, group.PullsToOffBanner);
+        Assert.Equal(34, group.SharedPity);
+        Assert.False(group.PityIsLowerBound);
+        records.Add(records[0] with { Id = "173", GachaType = "400", RankType = "5", ItemId = "10000016" });
+        Assert.All(catalog.BuildHistory(records).Where(g => g.Records.Count > 0), g => Assert.Equal(0, g.SharedPity));
+        records.Add(records[0] with { Id = "174", GachaType = "400" });
+        var later = catalog.Events.Last(e => e.Type == "301") with { From = new(2026,10,14,0,0,0,TimeSpan.FromHours(8)),
+            To = new(2026,10,30,0,0,0,TimeSpan.FromHours(8)) };
+        records.Add(records[0] with { Id = "175", Time = new(2026,10,15) });
+        var history = new WishCatalogService(catalog.Items, catalog.Events.Append(later)).BuildHistory(records);
+        Assert.Equal(2, history.First().SharedPity);
+        Assert.All(history.Skip(1).Where(g => g.Records.Count > 0), g => Assert.Equal(1, g.SharedPity));
+    }
+
+    [Fact]
+    public void PityDoesNotInventMissingRecords()
+    {
+        var catalog = new WishCatalogService();
+        var pulls = Enumerable.Range(1, 90).Select(n => TestData.Record(n.ToString()) with
+            { Time = new(2026, 9, 25), ItemId = "11301" }).ToArray();
+        var observed = catalog.BuildHistory(pulls.Take(34)).Single(g => g.Records.Count > 0);
+        Assert.True(observed.PityIsLowerBound);
+        Assert.Equal(34, observed.SharedPity);
+        Assert.Null(catalog.BuildHistory(pulls).Single(g => g.Records.Count > 0).SharedPity);
+        Assert.Null(catalog.BuildHistory([pulls[0] with { RankType = null, ItemId = "99999999" }]).Single(g => g.Records.Count > 0).SharedPity);
+    }
+
+    [Fact]
+    public void SharedPityIncludesOtherBannerButLocalCostDoesNot()
+    {
+        var catalog = new WishCatalogService();
+        var records = TestData.Sequence("400", 75).Select((r, i) => r with
+        {
+            Time = new(2026, 10, 1), GachaType = i < 55 ? "301" : "400",
+            ItemId = i == 74 ? "10000140" : "11301"
+        }).ToArray();
+        var group = Assert.Single(catalog.BuildHistory(records), g => g.LastUp is not null);
+        Assert.Equal(new CharacterUpBreakdown(20, 75, 0), group.LastUp);
+        records[^1] = records[^1] with { GachaType = "301" };
+        var inconsistent = Assert.Single(catalog.BuildHistory(records), g => g.HasTypeMismatch);
+        Assert.Equal("301", inconsistent.Event!.Type);
+        Assert.Null(inconsistent.LastUp);
+        Assert.Null(catalog.IsCurrentUp(records[^1]));
+        Assert.Contains(records[^1], inconsistent.Records);
+        Assert.All(inconsistent.Records, r => Assert.Equal("301", r.GachaType));
+    }
+
+    [Fact]
+    public void InvalidIntervalIsFlaggedRatherThanCappedAt180()
+    {
+        var catalog = new WishCatalogService();
+        var records = TestData.Sequence("400", 220).Select(r => r with
+        {
+            Time = new(2026, 10, 1), ItemId = r.RankType == "5" ? "10000140" : "11301"
+        });
+        var group = Assert.Single(catalog.BuildHistory(records), g => g.Records.Count > 0);
+        Assert.Equal(220, group.Records.Count); Assert.Null(group.LastUp!.InBanner);
+    }
+
+    [Fact]
     public void HistoryPreservesUnknownActivityRecordsAndExcludesStandardWish()
     {
         var catalog = new WishCatalogService(Items, [Period("301")]);

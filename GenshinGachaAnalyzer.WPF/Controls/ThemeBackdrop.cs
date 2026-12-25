@@ -70,7 +70,7 @@ public sealed class ThemeBackdrop : Grid
             base.OnRender(dc);
             var profile = ThemeProfile.All.First(p => p.Key == ThemeService.StyleKey || ThemeService.StyleKey == "Puppet" && p.Key == "Gear");
             var settings = ThemeService.Appearance;
-            var background = (Color)ColorConverter.ConvertFromString(ThemeService.IsDark ? profile.DarkBackground : profile.LightBackground);
+            var background = ((SolidColorBrush)Application.Current.Resources["Background"]).Color;
             var accent = (Color)ColorConverter.ConvertFromString(ThemeService.IsDark ? profile.NightAccent : profile.Accent);
             var mask = new SolidColorBrush(background) { Opacity = settings.SemiTransparent ? settings.OverlayOpacity : 1 };
             var bounds = new Rect(RenderSize); dc.DrawRectangle(mask, null, bounds);
@@ -83,12 +83,15 @@ public sealed class ThemeBackdrop : Grid
                 dc.PushTransform(new ScaleTransform(scale, scale)); dc.DrawDrawing(motif);
                 dc.Pop(); dc.Pop(); dc.Pop();
             }
-            DrawElement(RenderSize.Width - 290, 12, 260, ThemeService.IsDark ? .13 : .085);
-            DrawElement(12, RenderSize.Height - 135, 110, ThemeService.IsDark ? .07 : .045);
-            var line = new Pen(new SolidColorBrush(Color.FromArgb(25, accent.R, accent.G, accent.B)), 1);
-            dc.DrawLine(line, new(Math.Max(24, RenderSize.Width - 350), 22), new(RenderSize.Width - 24, 22));
-            dc.DrawLine(line, new(RenderSize.Width - 24, 22), new(RenderSize.Width - 24, 145));
-            dc.DrawLine(line, new(24, Math.Max(0, RenderSize.Height - 24)), new(200, Math.Max(0, RenderSize.Height - 24)));
+            var glow = new RadialGradientBrush(
+                Color.FromArgb(ThemeService.IsDark ? (byte)27 : (byte)36, accent.R, accent.G, accent.B),
+                Color.FromArgb(0, accent.R, accent.G, accent.B))
+            {
+                Center = new Point(.88, .04), GradientOrigin = new Point(.88, .04), RadiusX = .46, RadiusY = .68
+            };
+            dc.DrawRectangle(glow, null, bounds);
+            DrawElement(RenderSize.Width - 310, -32, 300, ThemeService.IsDark ? .075 : .055);
+
         }
     }
 }

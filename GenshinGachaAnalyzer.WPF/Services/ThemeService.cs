@@ -36,34 +36,40 @@ public static class ThemeService
         Preference = preference is "Light" or "Dark" ? preference : "System";
         bool dark = Preference == "Dark" || Preference == "System" && SystemIsDark();
         IsDark = dark;
+        static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+        static Color Mix(Color a, Color b, double t) => Color.FromRgb(
+            (byte)Math.Round(a.R + (b.R - a.R) * t),
+            (byte)Math.Round(a.G + (b.G - a.G) * t),
+            (byte)Math.Round(a.B + (b.B - a.B) * t));
+        static string Surface(Color color, double opacity) =>
+            Color.FromArgb((byte)Math.Round(255 * opacity), color.R, color.G, color.B).ToString();
+
+        var accent = Parse(dark ? profile.NightAccent : profile.Accent);
+        var canvas = dark ? Mix(Parse(profile.DarkBackground), Parse("#161922"), .58)
+                          : Mix(Parse(profile.LightBackground), Parse("#F2F4F8"), .45);
+        var panel = dark ? Mix(canvas, Colors.White, .055) : Colors.White;
+        var ink = Parse(dark ? "#F4F5FA" : "#202430");
+        double opacity = Appearance.SemiTransparent ? Appearance.PanelOpacity : 1;
         var colors = new Dictionary<string, string>
         {
-            ["Background"] = dark ? "#191D2B" : "#F4F2FA",
-            ["WindowTint"] = dark ? "#B0191D2B" : "#B0F4F2FA",
-            ["Panel"] = dark ? "#EE252C40" : "#F2FFFFFF",
-            ["PanelRaised"] = dark ? "#2E364D" : "#F1EFF8",
-            ["Line"] = dark ? "#444E68" : "#DDD7EB",
-            ["Text"] = dark ? "#F1F0FC" : "#293047",
-            ["Muted"] = dark ? "#B7BED5" : "#68718A",
-            ["Gold"] = dark ? "#BEADF6" : "#7662AD",
+            ["Background"] = canvas.ToString(),
+            ["WindowTint"] = Surface(canvas, 0),
+            ["RailSurface"] = Surface(Mix(canvas, panel, .45), opacity),
+            ["Panel"] = Surface(panel, opacity),
+            ["PanelRaised"] = Mix(panel, ink, dark ? .055 : .034).ToString(),
+            ["Line"] = Mix(panel, ink, dark ? .16 : .14).ToString(),
+            ["CardEdge"] = Surface(ink, dark ? .078 : .088),
+            ["Hover"] = Surface(ink, .065),
+            ["Text"] = ink.ToString(),
+            ["Muted"] = Mix(panel, ink, dark ? .69 : .68).ToString(),
+            ["Gold"] = accent.ToString(),
             ["Error"] = dark ? "#FF9C9C" : "#B84D4D",
-            ["Selected"] = dark ? "#413B61" : "#EAE3FC",
-            ["SelectedText"] = dark ? "#F0E8FF" : "#604888",
-            ["PrimaryText"] = dark ? "#17242A" : "#FFFFFF",
-            ["QualityGold"] = dark ? "#E1BC7C" : "#A77636",
-            ["QualityPurple"] = dark ? "#C3A9ED" : "#8064A8"
+            ["Selected"] = Mix(panel, accent, dark ? .16 : .13).ToString(),
+            ["SelectedText"] = dark ? accent.ToString() : Mix(accent, ink, .28).ToString(),
+            ["PrimaryText"] = dark ? "#171A20" : "#FFFFFF",
+            ["QualityGold"] = dark ? "#E1BC7C" : "#966421",
+            ["QualityPurple"] = dark ? "#C3A9ED" : "#7953A1"
         };
-        colors["Background"] = dark ? profile.DarkBackground : profile.LightBackground;
-        colors["WindowTint"] = "#00" + colors["Background"][1..];
-        colors["Gold"] = dark ? profile.NightAccent : profile.Accent;
-        colors["SelectedText"] = dark ? profile.NightAccent : profile.Accent;
-        var accent = (Color)ColorConverter.ConvertFromString(dark ? profile.NightAccent : profile.Accent);
-        var backdrop = (Color)ColorConverter.ConvertFromString(dark ? profile.DarkBackground : profile.LightBackground);
-        colors["Selected"] = $"#{(byte)(backdrop.R * .82 + accent.R * .18):X2}{(byte)(backdrop.G * .82 + accent.G * .18):X2}{(byte)(backdrop.B * .82 + accent.B * .18):X2}";
-        colors["PanelRaised"] = $"#{(byte)(backdrop.R * .94 + accent.R * .06):X2}{(byte)(backdrop.G * .94 + accent.G * .06):X2}{(byte)(backdrop.B * .94 + accent.B * .06):X2}";
-        double opacity = Appearance.SemiTransparent ? Appearance.PanelOpacity : 1;
-        colors["Panel"] = $"#{(byte)Math.Round(opacity * 255):X2}" + (dark ? colors["PanelRaised"][1..] : "FFFFFF");
-        colors["Line"] = $"#{(byte)(backdrop.R * .72 + accent.R * .28):X2}{(byte)(backdrop.G * .72 + accent.G * .28):X2}{(byte)(backdrop.B * .72 + accent.B * .28):X2}";
         foreach (var (key, value) in colors)
         {
             var color = (Color)ColorConverter.ConvertFromString(value);
@@ -77,10 +83,7 @@ public static class ThemeService
             Application.Current.Resources["ThemeDrawing"] = ThemeArtwork.Create(profile.Key, accent);
             Application.Current.Resources["ThemeWatermark"] = ThemeArtwork.CreateWatermark(profile.Key, accent);
         }
-        // 简约元素方案统一细描边，不再叠加复杂渐变高光与多重外框。
-        if (!ReferenceEquals(Application.Current.Resources["CardEdge"], Application.Current.Resources["Line"]))
-            Application.Current.Resources["CardEdge"] = Application.Current.Resources["Line"];
-        var corner = new CornerRadius(profile.Key is "Klee" or "Varesa" ? 16 : 12);
+        var corner = new CornerRadius(14);
         if (!Equals(Application.Current.Resources["ThemeCorner"], corner)) Application.Current.Resources["ThemeCorner"] = corner;
         if (!_listening) { SystemEvents.UserPreferenceChanged += SystemChanged; _listening = true; }
         foreach (Window window in Application.Current.Windows) ApplyWindow(window);

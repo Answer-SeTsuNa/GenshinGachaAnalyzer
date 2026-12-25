@@ -10,9 +10,10 @@ using Microsoft.Win32;
 
 namespace GenshinGachaAnalyzer.Core.Services;
 
-public sealed record GachaCredential(IReadOnlyDictionary<string, string> Parameters)
+public sealed record GachaCredential([property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyDictionary<string, string> Parameters)
 {
     public string? ExpectedUid { get; init; }
+    public override string ToString() => "国服祈愿授权（内容已隐藏）";
 }
 
 /// <summary>仅 GET 国服官方 API；凭据只存在内存，从不写文件、日志或提示文本。</summary>
@@ -162,11 +163,12 @@ public sealed partial class GachaLogService(HttpClient client)
 
     public async Task<FetchResult> FetchAsync(GachaCredential credential, DatabaseService database,
         IProgress<FetchProgress>? progress = null, CancellationToken token = default,
-        Func<string, Task>? accountResolved = null)
+        Func<string, Task>? accountResolved = null, bool fullScan = false)
     {
         int fetched = 0, added = 0, duplicates = 0;
         // 账号以官方响应为准，与更新前下拉框的选中项无关；同一次拉取仍必须属于同一 UID。
         string? sessionUid = null;
+        var emptyPools = new List<string>();
         var conflicts = new HashSet<string>();
         var details = new List<RecordConflict>();
         var fetchedRecords = new List<GachaRecord>();
@@ -174,6 +176,9 @@ public sealed partial class GachaLogService(HttpClient client)
         foreach (var pool in PoolCatalog.MainPools)
         {
             string endId = "0";
+            string? boundary = null;
+            GachaRecord? newest = null;
+            bool poolConflicts = false;
             for (int page = 1; ; page++)
             {
                 token.ThrowIfCancellationRequested();
@@ -186,7 +191,14 @@ public sealed partial class GachaLogService(HttpClient client)
                     throw new UserFacingException("国服接口返回格式变化，已保存数据保留，请稍后重试或导入 UIGF。");
                 if (data.TryGetProperty("region", out var region) && region.GetString() is not ("cn_gf01" or "cn_qd01"))
                     throw new UserFacingException("接口返回了非国服账号，本工具不支持此服务器。");
-                if (list.GetArrayLength() == 0) break;
+                if (credential.ExpectedUid is not null && data.TryGetProperty("region", out var actualRegion)
+                    && credential.Parameters.TryGetValue("region", out var expectedRegion) && actualRegion.GetString() != expectedRegion)
+                    throw new UserFacingException("祈愿接口返回的服务器与授权不符，该页未写入。");
+                if (list.GetArrayLength() == 0)
+                {
+                    if (page == 1) emptyPools.Add(pool.Type);
+                    break;
+                }
                 var records = ParsePage(list);
                 string uid = records[0].Uid;
                 if (credential.ExpectedUid is { } expectedUid && uid != expectedUid)
@@ -200,7 +212,13 @@ public sealed partial class GachaLogService(HttpClient client)
                 if (cursor == endId || (endId != "0" && BigInteger.Parse(cursor) >= BigInteger.Parse(endId)))
                     throw new UserFacingException("接口翻页游标未前进，已停止拉取，避免无限请求。已保存的数据保留。");
                 // 每页完整提交：网络失败时此前已提交的页永久保留；重试从最新页开始并去重。
-                var result = await Task.Run(() => database.Insert(records, cancellationToken: token), token);
+                WriteReport result;
+                if (page == 1)
+                    (result, boundary) = await Task.Run(() => database.InsertFirstPage(records, token, fullScan), token);
+                else
+                    result = await Task.Run(() => database.Insert(records, cancellationToken: token), token);
+                poolConflicts |= result.Conflicts > 0;
+                newest ??= records.FirstOrDefault(r => !result.ConflictIds.Contains(r.Id));
                 // 事务提交后账号才真实存在。只通知一次，让界面切到已有账号或刚创建的账号；
                 // 后续网络中断也能继续显示已经提交的目标账号，而不是原来选中的账号。
                 if (fetched == 0 && accountResolved is not null) await accountResolved(uid);
@@ -209,10 +227,17 @@ public sealed partial class GachaLogService(HttpClient client)
                 details.AddRange(result.Details); fetchedRecords.AddRange(records);
                 logWarning ??= result.LogWarning;
                 progress?.Report(new(pool.Name, page, fetched, added));
+                // 精确命中已知且内容一致的记录才停。整页都已比对，边界同页的缺项也会补上。
+                if (!fullScan && boundary is not null && records.Any(r => r.Id == boundary)
+                    && !result.ConflictIds.Contains(boundary)) break;
                 endId = cursor;
                 await Task.Delay(350, token);
             }
+            if (newest is not null || poolConflicts)
+                await Task.Run(() => database.CompletePoolFetch(sessionUid!, pool.Type, newest, fullScan, poolConflicts), token);
         }
+        if (emptyPools.Count > 0 && (sessionUid ?? credential.ExpectedUid) is { } verifiedUid)
+            await Task.Run(() => database.NoteEmptyPools(verifiedUid, emptyPools), token);
         string? logPath = null;
         if (conflicts.Count > 0)
         {
@@ -263,7 +288,7 @@ public sealed partial class GachaLogService(HttpClient client)
             }
             catch (Exception error) when (error is HttpRequestException || error is OperationCanceledException && !token.IsCancellationRequested)
             {
-                DiagnosticLog.Error($"祈愿接口请求失败，第 {attempt + 1} 次尝试", error);
+                DiagnosticLog.Info($"祈愿接口请求失败，第 {attempt + 1} 次尝试 · {error.GetType().Name}");
                 if (attempt == 2)
                 {
                     string cause = error switch

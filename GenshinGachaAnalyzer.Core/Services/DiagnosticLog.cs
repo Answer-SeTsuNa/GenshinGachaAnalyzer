@@ -22,7 +22,7 @@ public static partial class DiagnosticLog
     }
     [GeneratedRegex(@"https?://[^\s<>""']+", RegexOptions.IgnoreCase)]
     private static partial Regex Urls();
-    [GeneratedRegex(@"(?i)(authkey|stoken|ltoken|cookie|authorization|access_token)(?:%3[dD]|[\\\s""']*[:=][\\\s""']*)[^\s&""'<>\\]+")]
+    [GeneratedRegex(@"(?i)(authkey|stoken(?:_v2)?|ltoken(?:_v2)?|cookie(?:_token(?:_v2)?)?|authorization|access_token|login_ticket|token|ticket)(?:%3[dD]|[\\\s""']*[:=][\\\s""']*)[^\s&""'<>\\]+")]
     private static partial Regex Secrets();
     [GeneratedRegex(@"(?im)\b(cookie|authorization)\s*:\s*[^\r\n]+")]
     private static partial Regex Headers();

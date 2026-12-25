@@ -15,8 +15,30 @@ using LiveChartsCore.SkiaSharpView;
 namespace GenshinGachaAnalyzer.WPF.Infrastructure;
 
 /// <summary>开发验证：渲染真实 WPF 页面，检查 Binding 错误；测试资料必须通过同一 UIGF 导入服务。</summary>
-internal static class UiVerifier
+internal static partial class UiVerifier
 {
+    // 隔离验证可指定测试屏上的物理坐标，首次呈现前定位，包括无 Owner 的测试对话框。
+    public static void ShowWindow(Window window, bool keepTaskbar = false)
+    {
+        if (int.TryParse(Environment.GetEnvironmentVariable("GACHA_VERIFY_X"), out int x) &&
+            int.TryParse(Environment.GetEnvironmentVariable("GACHA_VERIFY_Y"), out int y))
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.ShowActivated = false;
+            if (!keepTaskbar) window.ShowInTaskbar = false;
+            window.SourceInitialized += (_, _) =>
+            {
+                var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+                if (!SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0015))
+                    throw new InvalidOperationException("无法将验证窗口定位到测试屏。");
+            };
+        }
+        window.Show();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
+
     public static async Task RunAsync(MainWindow window, MainViewModel shell, DatabaseService database, string output, string? fixture)
     {
         using var listener = new TextWriterTraceListener(Path.Combine(output, "bindings.log"));
@@ -24,6 +46,11 @@ internal static class UiVerifier
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
         try
         {
+            if (Environment.GetCommandLineArgs().Contains("--verify-planner-only"))
+            {
+                await VerifyPlannerAsync(window, shell, output);
+                listener.Flush(); return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--verify-catalog-online"))
             {
                 await VerifyOnlineCatalogAsync(window, shell, output); listener.Flush();
@@ -32,7 +59,8 @@ internal static class UiVerifier
             }
             if (Environment.GetCommandLineArgs().Contains("--verify-login-only"))
             {
-                await VerifyMiyousheLoginAsync(window, output); listener.Flush();
+                await VerifyMiyousheLoginAsync(window, output);
+                await VerifyAuthorizedSyncAsync(window, shell, output); listener.Flush();
                 File.WriteAllText(Path.Combine(output, "ui-verification.txt"), "米游社登录专项验证通过。\n");
                 return;
             }
@@ -85,6 +113,8 @@ internal static class UiVerifier
                 database.Insert(import.Records, import.Accounts);
                 await shell.InitializeAsync();
                 string? originalUid = shell.SelectedAccount?.Uid;
+                if (shell.Accounts.Any(a => a.Uid != null && a.Display != a.Uid))
+                    throw new InvalidOperationException("账号下拉框应只显示 UID。");
                 shell.ToggleUidPrivacyCommand.Execute(null);
                 if (!shell.HideUid || shell.UidText != originalUid![..^4] + "****"
                     || shell.Accounts.Where(a => a.Uid is not null).Any(a => !a.Display.EndsWith("****"))
@@ -110,6 +140,9 @@ internal static class UiVerifier
                         throw new InvalidOperationException("最欧最非未位于平均抽数右侧。");
                     if (upAverage.IsVisible != pool.Analysis.UpAverage.HasValue)
                         throw new InvalidOperationException("缺少 UP 平均抽数时仍显示占位。");
+                    if (pool.Type == "301" && (!Descendants<TextBlock>(average).Any(t => t.Text == "期望 62.5 抽")
+                        || upAverage.IsVisible && !Descendants<TextBlock>(upAverage).Any(t => t.Text == "期望 90.7 抽")))
+                        throw new InvalidOperationException("角色池数学期望显示错误。");
                 }
                 // 用实际渲染控件检查低抽数等比例填充，防止头像遮挡或模板阈值回归。
                 var progress = new Controls.ProportionalProgress { Width = 270, Height = 40, Maximum = 90 };
@@ -166,23 +199,23 @@ internal static class UiVerifier
                     }
                 }
                 var preview = new ImportPreviewWindow { DataContext = new ImportPreviewViewModel(import), ShowInTaskbar = false, ShowActivated = false };
-                preview.Show(); await RenderAsync(preview, Path.Combine(output, "04-import-preview.png")); preview.Close();
+                ShowWindow(preview); await RenderAsync(preview, Path.Combine(output, "04-import-preview.png")); preview.Close();
                 var export = new ExportWindow { DataContext = new ExportSelectionViewModel(database.GetAccounts()), ShowInTaskbar = false, ShowActivated = false };
-                export.Show(); await RenderAsync(export, Path.Combine(output, "05-export.png")); export.Close();
+                ShowWindow(export); await RenderAsync(export, Path.Combine(output, "05-export.png")); export.Close();
                 var original = import.Records[0];
                 var conflictReport = database.Insert([original with { Name = "合成冲突名称" }]);
                 if (conflictReport.Details.Count != 1 || conflictReport.LogPath is null)
                     throw new InvalidOperationException("未生成可读的冲突详情日志。");
                 var result = new WriteResultWindow { DataContext = new WriteResultViewModel(conflictReport), ShowInTaskbar = false, ShowActivated = false };
-                result.Show(); await RenderAsync(result, Path.Combine(output, "05-result.png")); result.Close();
+                ShowWindow(result); await RenderAsync(result, Path.Combine(output, "05-result.png")); result.Close();
                 var addAccount = new AddAccountWindow { ShowInTaskbar = false, ShowActivated = false };
-                addAccount.Show(); await RenderAsync(addAccount, Path.Combine(output, "05-add-account.png")); addAccount.Close();
+                ShowWindow(addAccount); await RenderAsync(addAccount, Path.Combine(output, "05-add-account.png")); addAccount.Close();
                 var clearModel = new ClearAccountViewModel(import.Accounts[0].Uid, import.Records.Count);
                 if (clearModel.CanConfirm) throw new InvalidOperationException("清空确认不能默认通过。");
                 clearModel.Confirmation = import.Accounts[0].Uid;
                 if (!clearModel.CanConfirm) throw new InvalidOperationException("完整 UID 确认失败。");
                 var clear = new ClearAccountWindow { DataContext = clearModel, ShowInTaskbar = false, ShowActivated = false };
-                clear.Show(); await RenderAsync(clear, Path.Combine(output, "05-clear-account.png")); clear.Close();
+                ShowWindow(clear); await RenderAsync(clear, Path.Combine(output, "05-clear-account.png")); clear.Close();
                 shell.ShowDashboard(); await shell.NavigationReady;
                 if (shell.CurrentPage is DashboardViewModel dashboard) foreach (var pool in dashboard.Pools) pool.IsGridLayout = true;
                 await RenderAsync(window, Path.Combine(output, "06-overview-grid.png"));
@@ -211,6 +244,12 @@ internal static class UiVerifier
                 }
                 window.Width = 1180; window.Height = 800;
                 await RenderAsync(window, Path.Combine(output, "06-small-window.png"));
+                shell.SelectedDisplayScale = shell.DisplayScales.Single(s => s.Value == "1.75");
+                await RenderAsync(window, Path.Combine(output, "06-compact-toolbar.png"));
+                var toolbarRight = window.ClearAction.TranslatePoint(new Point(window.ClearAction.ActualWidth, 0), window.LayoutRoot).X;
+                if (toolbarRight > window.LayoutRoot.ActualWidth || window.GameCaption.IsVisible)
+                    throw new InvalidOperationException("高缩放下工具栏超出窗口。");
+                shell.SelectedDisplayScale = shell.DisplayScales.Single(s => s.Value == "1");
                 window.Height = 650;
                 await RenderAsync(window, Path.Combine(output, "06-low-height-window.png"));
                 window.Width = 1640; window.Height = 1020;
@@ -313,7 +352,9 @@ internal static class UiVerifier
                 var expectedElements = new Dictionary<string, string> { ["Ayaka"] = "cryo", ["Klee"] = "pyro", ["Zhongli"] = "geo", ["Furina"] = "hydro", ["Varesa"] = "electro" };
                 foreach (var style in shell.Styles)
                 {
-                    shell.SelectedStyle = style;
+                    window.QuickPicker.SetCurrentValue(ComboBox.SelectedItemProperty, style);
+                    if (shell.SelectedStyle != style)
+                        throw new InvalidOperationException("侧栏主题选择未同步到设置。");
                     if (style.Key == "Gear")
                     {
                         if (Application.Current.Resources["ThemeDrawing"] is not DrawingGroup pupil || !pupil.IsFrozen || pupil.Children.Count != 2 || pupil.Children.Any(c => c is not GeometryDrawing))
@@ -358,9 +399,9 @@ internal static class UiVerifier
                 DiagnosticLog.Error("合成错误验证：凭据应隐藏", new InvalidOperationException("authkey=SYNTHETIC_TOKEN_TO_REDACT"));
                 if (DiagnosticLog.ReadLatest().Contains("SYNTHETIC_TOKEN_TO_REDACT")) throw new InvalidOperationException("开发者日志泄露凭据。");
                 var devLog = new DeveloperLogWindow { ShowInTaskbar = false, ShowActivated = false };
-                devLog.Show(); await RenderAsync(devLog, Path.Combine(output, "11-developer-log.png")); devLog.Close();
+                ShowWindow(devLog); await RenderAsync(devLog, Path.Combine(output, "11-developer-log.png")); devLog.Close();
                 shell.DeveloperMode = false;
-                var url = new UrlWindow { ShowInTaskbar = false, ShowActivated = false }; url.Show();
+                var url = new UrlWindow { ShowInTaskbar = false, ShowActivated = false }; ShowWindow(url);
                 await RenderAsync(url, Path.Combine(output, "11-url-dialog.png")); url.Close();
                 // 重新加载使缓存失效，模拟后台统计途中用户立即切至设置。
                 await shell.InitializeAsync(); shell.ShowSection("角色"); var pendingNavigation = shell.NavigationReady;
@@ -437,7 +478,9 @@ internal static class UiVerifier
                 || !failureShell.ImportCommand.CanExecute(null))
                 throw new InvalidOperationException("故障解除后重试未恢复本地档案入口。");
             window.DataContext = shell;
+            await VerifyPlannerAsync(window, shell, output);
             await VerifyFetchRoutingAsync(window, shell, output);
+            await VerifyAuthorizedSyncAsync(window, shell, output);
             await VerifyUpdatesAsync(window, shell, output);
             await VerifyCatalogUpdatesAsync(window, shell, output);
             await VerifyMiyousheLoginAsync(window, output);
@@ -456,14 +499,14 @@ internal static class UiVerifier
             {
                 1 => "{\"retcode\":0,\"data\":{\"url\":\"https://user.mihoyo.com/?ticket=SYNTHETIC_ONLY\",\"ticket\":\"SYNTHETIC_ONLY\"}}",
                 2 => "{\"retcode\":0,\"data\":{\"status\":\"Confirmed\",\"tokens\":[{\"token_type\":1,\"token\":\"SYNTHETIC_LOGIN_ONLY\"}],\"user_info\":{\"aid\":\"12345678\",\"mid\":\"SYNTHETIC_MID\"}}}",
-                3 => "{\"retcode\":0,\"data\":{\"list\":[{\"game_uid\":\"100000001\",\"nickname\":\"合成测试账号\",\"region\":\"cn_gf01\",\"region_name\":\"天空岛\"}]}}",
+                3 or 4 => "{\"retcode\":0,\"data\":{\"list\":[{\"game_uid\":\"100000001\",\"nickname\":\"合成测试账号\",\"region\":\"cn_gf01\",\"region_name\":\"天空岛\"}]}}",
                 _ => "{\"retcode\":0,\"data\":{\"authkey\":\"SYNTHETIC_WISH_ONLY\"}}"
             }) };
         }));
         var login = new MiyousheLoginWindow(new MiyousheLoginService(client), Path.Combine(output, "login-browser-cache")) { Owner = owner };
         try
         {
-            login.Show(); await RenderAsync(login, Path.Combine(output, "16-login-privacy.png"));
+            ShowWindow(login); await RenderAsync(login, Path.Combine(output, "16-login-privacy.png"));
             if (requests != 0 || login.HasLoginSession) throw new InvalidOperationException("未同意隐私说明前已发出登录请求。");
             login.ConsentButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await login.OperationReady.WaitAsync(TimeSpan.FromSeconds(10));
@@ -474,18 +517,26 @@ internal static class UiVerifier
                 || login.RolePicker.Visibility != Visibility.Collapsed || login.QrImage.Source is not null
                 || login.StatusText.Text.Contains("JSON", StringComparison.OrdinalIgnoreCase) || login.StatusText.Text.Contains("http"))
                 throw new InvalidOperationException("登录成功页没有清晰显示昵称、UID、服务器，或暴露了开发信息。");
+            if (login.RememberLogin.IsChecked != false) throw new InvalidOperationException("不应默认保存登录。");
+            login.RememberLogin.IsChecked = true;
             login.FetchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             for (int attempt = 0; login.IsVisible && attempt < 100; attempt++) await Task.Delay(20);
-            if (login.IsVisible || login.HasLoginSession || login.Credential?.ExpectedUid != "100000001" || requests != 4)
+            if (login.IsVisible || login.HasLoginSession || login.Grant?.Role.Uid != "100000001" || requests != 3)
                 throw new InvalidOperationException("米游社获取授权或关闭时的临时会话清理失败。");
+            var folder = Path.Combine(output, "isolated-sessions");
+            new MiyousheAuthorizations(folder, new(client)).Accept(login.Grant);
+            var reopened = new MiyousheAuthorizations(folder, new(client));
+            if ((await reopened.RenewAsync("100000001", default)).Credential.ExpectedUid != "100000001" || requests != 5)
+                throw new InvalidOperationException("重开本机授权失败。");
+            reopened.Forget("100000001");
             var cancelled = new MiyousheLoginWindow(new MiyousheLoginService(client), Path.Combine(output, "login-browser-cache")) { Owner = owner };
-            cancelled.Show(); cancelled.Close();
-            if (cancelled.Credential is not null || cancelled.HasLoginSession || requests != 4)
+            ShowWindow(cancelled); cancelled.Close();
+            if (cancelled.Grant is not null || cancelled.HasLoginSession || requests != 5)
                 throw new InvalidOperationException("取消登录仍保存授权或产生额外请求。");
             if (Environment.GetCommandLineArgs().Contains("--verify-official-login-page"))
             {
                 var browserLogin = new MiyousheLoginWindow(new MiyousheLoginService(client), Path.Combine(output, "login-browser-cache")) { Owner = owner };
-                try { browserLogin.Show(); await browserLogin.VerifyOfficialAccountPageAsync(output); }
+                try { ShowWindow(browserLogin); await browserLogin.VerifyOfficialAccountPageAsync(output); }
                 finally { browserLogin.Close(); }
                 for (int attempt = 0; browserLogin.IsVisible && attempt < 300; attempt++) await Task.Delay(20);
                 if (browserLogin.IsVisible || browserLogin.HasLoginSession) throw new InvalidOperationException("官方网页登录窗口未正确清理关闭。");
@@ -498,21 +549,51 @@ internal static class UiVerifier
     {
         string directory = Path.Combine(output, "online-catalog"); Directory.CreateDirectory(directory);
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-        var updater = new WishCatalogUpdateService(client, Path.Combine(directory, "catalog", "snapshot.json"));
-        var target = new MainViewModel(new DatabaseService(Path.Combine(directory, "gacha.db")), new UigfService(), new AnalysisService(new CatalogBannerProvider()),
+        string path = Path.Combine(directory, "catalog", "snapshot.json");
+        var updater = new WishCatalogUpdateService(client, path);
+        var database = new DatabaseService(Path.Combine(directory, "gacha.db"));
+        database.Initialize();
+        var snapshot = await updater.DownloadAsync(original.Catalog, default);
+        var now = DateTimeOffset.UtcNow;
+        var current = snapshot.Events.Single(e => e.Type == "301" && e.From <= now && now <= e.To);
+        // 模拟刚更新过排期但没有图片地址的旧缓存，不能等六小时才修复。
+        await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(snapshot with {
+            Events = snapshot.Events.Select(e => e == current ? e with { BannerUrl = null, BannerFile = null, BannerAlternate = null } : e).ToArray()
+        }));
+        const string uid = "100000001";
+        database.Insert(Enumerable.Range(1, 172).Select(n => new GachaRecord
+        {
+            Uid = uid, Id = n.ToString(), GachaType = "301", Time = current.From.DateTime.AddSeconds(n),
+            ItemId = n switch { 70 => "10000016", 138 => current.UpGold.First(), _ => "11301" },
+            RankType = n is 70 or 138 ? "5" : "3", Source = "UIGF导入", Count = "1"
+        }).ToArray());
+        database.Rename(uid, "此名称不应显示在账号栏");
+        var target = new MainViewModel(database, new UigfService(), new AnalysisService(new CatalogBannerProvider()),
             new GachaLogService(client), new SettingsService(Path.Combine(directory, "settings.json")), new SyntheticFetchDialogs(), null, autoUpdateCatalog: true, catalogUpdates: updater);
-        await target.InitializeAsync(); await target.CatalogUpdateReady.WaitAsync(TimeSpan.FromSeconds(70));
+        await target.InitializeAsync();
+        target.ShowSection("历史"); await target.NavigationReady;
+        await target.CatalogUpdateReady.WaitAsync(TimeSpan.FromSeconds(70));
+        if (target.SelectedAccount?.Display != uid || target.CurrentPage is not HistoryViewModel updated ||
+            updated.Groups.Single(g => g.Group.Key == current.Key) is not { CountText: "已垫 34 抽", BannerFile: not null })
+            throw new InvalidOperationException("UID、出金后垫抽或旧缓存图片修复失败。");
         if (target.Catalog.UpdatedAt is null || !target.CatalogStatus.Contains("检查完成") || target.Catalog.Events.Count < original.Catalog.Events.Count)
             throw new InvalidOperationException("真实公开资料更新失败：" + target.CatalogStatus);
         target.SettingsCommand.Execute(null); window.DataContext = target;
         await RenderAsync(window, Path.Combine(output, "17-online-catalog-settings.png"));
-        var latest = target.Catalog.Events.OrderByDescending(e => e.From).First();
-        RuntimeArtworkCache.Register(target.Catalog);
-        if (latest.BannerFile is not null && latest.BannerUrl is not null)
+        target.ShowSection("历史"); await target.NavigationReady;
+        var history = (HistoryViewModel)target.CurrentPage!;
+        var active = history.Groups.Where(g => g.Group.Event is { } e && e.From <= now && now <= e.To).ToArray();
+        if (active.Length == 0) throw new InvalidOperationException("没有找到当期排期。");
+        foreach (var group in active)
         {
-            var artwork = new WishCatalogService(target.Catalog.Items, [latest with { BannerFile = "online-test-current-banner.jpg" }]);
-            RuntimeArtworkCache.Register(artwork);
-            if (await RuntimeArtworkCache.ResolveAsync("Banners", "online-test-current-banner.jpg") is null) throw new InvalidOperationException("当前卡池官方图片不可用。");
+            if (group.BannerFile is null || !WishCatalogUpdateService.IsOfficialAsset(group.Group.Event!.BannerUrl))
+                throw new InvalidOperationException(group.Name + " 缺少官方卡池图。");
+            history.SelectedGroup = group;
+            window.UpdateLayout();
+            var banner = Descendants<Controls.BannerImage>(window).First(b => b.IsVisible);
+            for (int i = 0; i < 350 && (!banner.HasImage || banner.FileName != group.BannerFile); i++) await Task.Delay(100);
+            if (!banner.HasImage || banner.FileName != group.BannerFile) throw new InvalidOperationException(group.Name + " 卡池图加载失败。");
+            await RenderAsync(window, Path.Combine(output, $"17-banner-{group.Group.Event.Type}.png"));
         }
         // 找一个安装包没有的新图标，验证更新后不需要重新安装即可显示。
         var newItem = target.Catalog.Items.FirstOrDefault(i => WishCatalogUpdateService.IsOfficialAsset(i.Icon) && !File.Exists(Path.Combine(AppContext.BaseDirectory, "Resources", "Items", i.Id + ".png")));
@@ -521,7 +602,7 @@ internal static class UiVerifier
         if (await RuntimeArtworkCache.ResolveAsync("Items", newItem.Id + ".png") is null) throw new InvalidOperationException("新增物品官方图片下载失败。");
         var offline = updater.LoadCache(new WishCatalogService());
         if (offline is null || offline.Events.Length != target.Catalog.Events.Count) throw new InvalidOperationException("更新资料无法在离线启动时恢复。");
-        File.WriteAllText(Path.Combine(output, "catalog-online-verification.txt"), $"公开数据更新通过：排期 {target.Catalog.Events.Count}，物品 {target.Catalog.Items.Count}；覆盖至 {target.Catalog.CoveredThrough:yyyy-MM-dd}。缓存读取、官方图片加载通过。未发送 UID 或登录信息，未使用真实数据库。\n");
+        File.WriteAllText(Path.Combine(output, "catalog-online-verification.txt"), $"公开资料更新通过，排期 {target.Catalog.Events.Count}，物品 {target.Catalog.Items.Count}，覆盖至 {target.Catalog.CoveredThrough:yyyy-MM-dd}。已显示 {active.Length} 张当期卡池图。公告使用固定占位值，未发送玩家 UID 或登录信息，未使用真实数据库。\n");
         window.DataContext = original; RuntimeArtworkCache.Configure(original.DataDirectory, false); RuntimeArtworkCache.Register(original.Catalog);
     }
     private static async Task VerifyCatalogUpdatesAsync(MainWindow window, MainViewModel original, string output)
@@ -684,6 +765,8 @@ internal static class UiVerifier
     }
     private sealed class SyntheticFetchDialogs : Services.IAppDialogs
     {
+        public MiyousheGrant? NextGrant { get; set; }
+        public Task<MiyousheGrant?> ChooseMiyousheGrantAsync() => Task.FromResult(NextGrant);
         public string? LastOpenedLink { get; private set; }
         public GachaCredential? ChooseGachaUrl() => GachaLogService.TryParseCredential(
             "https://public-operation-hk4e.mihoyo.com/gacha_info/api/getGachaLog?authkey=SYNTHETIC_TEST_ONLY&region=cn_gf01");

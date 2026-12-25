@@ -30,7 +30,7 @@ public sealed class AnalysisTests
     public void NoPreviousGoldCountsSavedArchive()
     {
         var result = Analysis.Analyze([TestData.Record(), TestData.Record("2")], Character);
-        Assert.False(result.PityIsLowerBound); Assert.Equal(2, result.Pity); Assert.Null(result.Average);
+        Assert.True(result.PityIsLowerBound); Assert.Equal(2, result.Pity); Assert.Null(result.Average);
     }
     [Fact]
     public void UnknownRankSuppressesPityAndGoldCount()

@@ -1,4 +1,4 @@
-param([switch]$Publish, [switch]$InProcessTests)
+param([switch]$Publish, [switch]$InProcessTests, [switch]$OpenAfterPublish)
 $ErrorActionPreference = 'Stop'
 $buildRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $buildRoot
@@ -37,5 +37,9 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "发布入口完整性标记修正失败：$entry" }
         }
         Write-Output "最新发布入口：$latestDirectory/GenshinGachaAnalyzer.exe"
+        $shortcut = Join-Path $env:USERPROFILE 'DeskBox\自制工具\木偶祈愿分析.lnk'
+        if (!$env:CI -and ($OpenAfterPublish -or (Test-Path -LiteralPath $shortcut))) {
+            & (Join-Path $PSScriptRoot 'Update-LocalRelease.ps1') -OpenAfterPublish:$OpenAfterPublish
+        }
     }
 } finally { Pop-Location }

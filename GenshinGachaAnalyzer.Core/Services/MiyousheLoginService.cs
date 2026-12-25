@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -21,7 +22,7 @@ public sealed class MiyousheSession
         Aid = aid; Token = token; Mid = mid;
     }
     internal string Cookie => $"stuid={Aid};stoken={Token}" + (Mid.Length > 0 ? $";mid={Mid}" : "");
-    public override string ToString() => "米游社临时登录会话（凭据已隐藏）";
+    public override string ToString() => "米游社登录会话（凭据已隐藏）";
 }
 
 public sealed class MiyousheQrCode(string url, string ticket)
@@ -34,6 +35,13 @@ public sealed record MiyousheGameRole(string Uid, string Region, string Nickname
 {
     public string Display => $"{Nickname} · UID {Uid} · {RegionName}";
 }
+public sealed record MiyousheGrant([property: JsonIgnore] MiyousheSession Session, MiyousheGameRole Role, bool Remember)
+{
+    public override string ToString() => "米游社授权（内容已隐藏）";
+}
+
+public sealed class LoginExpiredException() : UserFacingException("米游社登录已失效，请重新登录。已保存的祈愿记录不受影响。");
+
 public sealed record MiyousheLoginProgress(string Status, MiyousheSession? Session);
 
 public sealed class MiyousheLoginService(HttpClient client)
@@ -103,7 +111,7 @@ public sealed class MiyousheLoginService(HttpClient client)
         foreach (var role in Data(doc).GetProperty("list").EnumerateArray())
         {
             string uid = role.GetProperty("game_uid").GetString() ?? "", region = role.GetProperty("region").GetString() ?? "";
-            if (region is not ("cn_gf01" or "cn_qd01") || uid.Length != 9 || !uid.All(char.IsAsciiDigit)) continue;
+            if (region is not ("cn_gf01" or "cn_qd01") || !RecordValidator.IsChineseUid(uid)) continue;
             result.Add(new(uid, region, role.GetProperty("nickname").GetString() ?? "原神账号", role.GetProperty("region_name").GetString() ?? region));
         }
         if (result.Count == 0) throw new UserFacingException("该米游社账号未返回可用的国服原神角色，请确认登录账号。");
@@ -111,7 +119,7 @@ public sealed class MiyousheLoginService(HttpClient client)
     }
     public async Task<GachaCredential> GetWishCredentialAsync(MiyousheSession session, MiyousheGameRole role, CancellationToken token)
     {
-        if (role.Uid.Length != 9 || !role.Uid.All(char.IsAsciiDigit) || role.Region is not ("cn_gf01" or "cn_qd01"))
+        if (!RecordValidator.IsChineseUid(role.Uid) || role.Region is not ("cn_gf01" or "cn_qd01"))
             throw new UserFacingException("原神账号信息无效，请重新选择。");
         string body = JsonSerializer.Serialize(new { auth_appid = "webview_gacha", game_biz = "hk4e_cn", game_uid = long.Parse(role.Uid, System.Globalization.CultureInfo.InvariantCulture), region = role.Region });
         using var doc = await SendAsync("https://api-takumi.mihoyo.com/binding/api/genAuthKey", body, session, false, token);
@@ -122,6 +130,7 @@ public sealed class MiyousheLoginService(HttpClient client)
     private static JsonElement Data(JsonDocument doc)
     {
         int code = doc.RootElement.GetProperty("retcode").GetInt32();
+        if (code == -100) throw new LoginExpiredException();
         if (code != 0) throw new UserFacingException($"官方登录服务未完成操作（代码 {code}），请重新登录或稍后重试。");
         return doc.RootElement.GetProperty("data");
     }

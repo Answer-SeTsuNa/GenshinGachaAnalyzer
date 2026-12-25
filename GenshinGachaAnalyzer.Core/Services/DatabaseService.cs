@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 namespace GenshinGachaAnalyzer.Core.Services;
 
 /// <summary>所有连接按操作释放，所有业务写入使用事务。id 是全库唯一键。</summary>
-public sealed class DatabaseService(string path)
+public sealed partial class DatabaseService(string path)
 {
     public string DatabasePath { get; } = Path.GetFullPath(path);
     private SqliteConnection Open()
@@ -77,7 +77,62 @@ public sealed class DatabaseService(string path)
     private static DateTime Parse(string value) => DateTime.SpecifyKind(DateTime.ParseExact(value, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), DateTimeKind.Unspecified);
 
     public WriteReport Insert(IReadOnlyList<GachaRecord> records, IReadOnlyList<AccountSeed>? seeds = null,
-        IProgress<ImportProgress>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<ImportProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        InsertCore(records, seeds, progress, cancellationToken, false, out _);
+
+    internal (WriteReport Report, string? Boundary) InsertFirstPage(IReadOnlyList<GachaRecord> records, CancellationToken token, bool fullScan)
+    {
+        var report = InsertCore(records, null, null, token, true, out var boundary, fullScan);
+        return (report, boundary);
+    }
+
+    private static string? StartPoolFetch(SqliteConnection connection, SqliteTransaction transaction, GachaRecord first, bool fullScan)
+    {
+        // 旧档案以本池已有的最新 ID 为起点。首批写入和边界初始化同事务，
+        // 中断重试不会把刚刚写入的第一页当成已经同步完整的历史。
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$uid", first.Uid);
+        command.Parameters.AddWithValue("$pool", first.PoolType);
+        command.Parameters.AddWithValue("$full", fullScan);
+        command.CommandText = """
+            INSERT INTO pool_checks(uid,pool,pending) VALUES($uid,$pool,1)
+            ON CONFLICT(uid,pool) DO UPDATE SET pending=1;
+            INSERT OR IGNORE INTO fetch_checkpoints(uid,pool,record_id)
+            VALUES($uid,$pool,(
+                SELECT id FROM records WHERE uid=$uid
+                AND (gacha_type=$pool OR ($pool='301' AND gacha_type='400'))
+                ORDER BY length(id) DESC,id DESC LIMIT 1
+            ));
+            -- 主动全量核对中断时，下次增量也必须先把尚未核对的尾页走完。
+            UPDATE fetch_checkpoints SET record_id=NULL WHERE $full AND uid=$uid AND pool=$pool;
+            SELECT record_id FROM fetch_checkpoints WHERE uid=$uid AND pool=$pool;
+            """;
+        return command.ExecuteScalar() as string;
+    }
+
+    internal void CompletePoolFetch(string uid, string pool, GachaRecord? newest, bool fullScan, bool conflicts)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        using var transaction = connection.BeginTransaction();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE fetch_checkpoints SET record_id=$id WHERE uid=$uid AND pool=$pool;
+            UPDATE pool_checks SET pending=0, conflicts=CASE WHEN $full THEN $conflict ELSE max(conflicts,$conflict) END,
+                checked_at=datetime('now','+8 hours') WHERE uid=$uid AND pool=$pool;
+            """;
+        command.Parameters.AddWithValue("$full", fullScan);
+        command.Parameters.AddWithValue("$conflict", conflicts);
+        command.Parameters.AddWithValue("$uid", uid);
+        command.Parameters.AddWithValue("$pool", pool);
+        command.Parameters.AddWithValue("$id", (object?)newest?.Id ?? DBNull.Value);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
+    private WriteReport InsertCore(IReadOnlyList<GachaRecord> records, IReadOnlyList<AccountSeed>? seeds,
+        IProgress<ImportProgress>? progress, CancellationToken cancellationToken, bool firstPage, out string? boundary, bool fullScan = false)
     {
         // 预先验证全部记录，避免非法输入导致部分入库。
         foreach (var record in records) RecordValidator.Validate(record);
@@ -96,6 +151,7 @@ public sealed class DatabaseService(string path)
             command.Parameters.AddWithValue("$time", now);
             command.ExecuteNonQuery();
         }
+        boundary = firstPage ? StartPoolFetch(connection, transaction, records[0], fullScan) : null;
         using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = "INSERT INTO records(id,uid,gacha_type,item_id,name,item_type,rank_type,count,time,source) VALUES($id,$uid,$type,$item,$name,$kind,$rank,$count,$time,$source) ON CONFLICT(id) DO NOTHING";
@@ -173,7 +229,7 @@ public sealed class DatabaseService(string path)
     }
 
     /// <summary>用户明确确认后的整账号清空。备份成功才删除；DDL 和删除都在同一事务中，失败时一起回滚。</summary>
-    public ClearAccountReport ClearAccount(string uid, CancellationToken cancellationToken = default)
+    public ClearAccountReport ClearAccount(string uid, CancellationToken cancellationToken = default, Action? beforeCommit = null)
     {
         if (!RecordValidator.IsChineseUid(uid)) throw new UserFacingException("账号 UID 无效。");
         cancellationToken.ThrowIfCancellationRequested();
@@ -195,6 +251,7 @@ public sealed class DatabaseService(string path)
         command.CommandText = "CREATE TRIGGER immutable_records_delete BEFORE DELETE ON records BEGIN SELECT RAISE(ABORT, '抽卡记录不可删除'); END;";
         command.ExecuteNonQuery();
         cancellationToken.ThrowIfCancellationRequested();
+        beforeCommit?.Invoke();
         transaction.Commit();
         return new(uid, deleted, backup);
     }

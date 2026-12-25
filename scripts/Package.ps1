@@ -35,9 +35,21 @@ try {
         }
     })
     $sourceFiles += @('.editorconfig', '.gitignore', 'Directory.Build.props', 'GenshinGachaAnalyzer.sln', 'global.json', 'LICENSE', 'NuGet.Config', 'README.md', 'THIRD_PARTY_NOTICES.md', 'AGENTS.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md')
+    # 未跟踪的本地文件（如测试截图和临时导出）不能随目录扫描进入源码包。
+    if (Test-Path -LiteralPath (Join-Path $packageRoot '.git')) {
+        $tracked = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        git -c core.quotepath=false ls-files --cached | ForEach-Object { [void]$tracked.Add($_) }
+        if ($LASTEXITCODE -ne 0 -or !$tracked.Contains('Directory.Build.props')) { throw '无法核对源码清单。' }
+        $sourceFiles = @($sourceFiles | Where-Object { $tracked.Contains($_) })
+    }
     $sourceArchive = Join-Path $artifactFolder "GenshinGachaAnalyzer-v$Version-source.zip"
     Write-Package $sourceArchive $packageRoot $sourceFiles
     $binaryFiles = @(Get-ChildItem -LiteralPath $publishFolder -File -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($publishFolder, $_.FullName) })
+    foreach ($relative in $binaryFiles) {
+        if ($relative.Replace('\', '/') -match '(^|/)(logs|backups|WebView2|[^/]*\.WebView2)/|(^|/)(settings\.json|\.env(\..*)?)$|\.(db|db-wal|db-shm|sqlite|sqlite3|log|bak|pfx|p12|pem|key|user)$') {
+            throw '发布目录含有本地数据或密钥文件，已停止打包。'
+        }
+    }
     $binaryArchive = Join-Path $artifactFolder "GenshinGachaAnalyzer-v$Version-win-x64.zip"
     Write-Package $binaryArchive $publishFolder $binaryFiles
     & (Join-Path $PSScriptRoot 'Build-Installer.ps1')

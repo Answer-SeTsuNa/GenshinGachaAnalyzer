@@ -6,6 +6,7 @@
 祈愿模块的布局、页面分工和历史 / UP 计时思路参考用户提供的 Snap.Hutao.Remastered 1.20.3。该项目使用 WinUI 3；本工具用 WPF 独立实现，使用本工具的 SQLite、UIGF 和本地统计服务。首段计数和四星进度按胡桃口径，未知星级 / 排期不补造。未移植其云服务、遥测、其他游戏模块和概率预测。
 
 - 0.1.21 的米游社扫码、登录结果解析、绑定角色与查询授权流程参考 Snap Hutao Remastered 的 HoyoPlayPassportClient / GachaLogQuerySTokenProvider / BindingClient2，网页登录参考 FufuLauncher 的官方通行证入口。独立实现临时会话、用户确认 UID 和不记录凭据的错误处理；未迁入第三方账号存储或遥测。
+- 祈愿规划以 [GGanalysis 原神模型](https://github.com/OneBST/GGanalysis/blob/main/GGanalysis/games/genshin_impact/gacha_model.py) 的公开概率参数和双计数器猜想为参考，本项目以 C# 独立实现状态推演与统计，不包含该仓库的 Python 源码。该模型未获游戏官方确认。
 - 二维码由 QRCoder 1.8.0 本地生成，MIT 许可随附 QRCoder.LICENSE。
 - 官方网页登录使用 Microsoft.Web.WebView2 SDK 1.0.4191.47；遵循随附 Microsoft.WebView2.LICENSE 和 Microsoft.WebView2.NOTICE。SDK 不包含完整 Edge 运行时；账号网页登录使用系统的微软 WebView2 运行时，扫码方式不依赖该运行时。
 

@@ -62,7 +62,7 @@ internal static class StartupVerifier
         var timings = new List<object>();
         var pages = new Dictionary<string, object>();
         foreach (int round in new[] { 0, 1, 2 })
-        foreach (string page in new[] { "设置", "我的", "历史", "总览", "角色", "武器", "复刻日历" })
+        foreach (string page in new[] { "设置", "我的", "历史", "总览", "角色", "武器", "复刻日历", "祈愿规划", "概率速查" })
         {
             var navigation = Stopwatch.StartNew();
             shell.ShowSection(page); await shell.NavigationReady.WaitAsync(TimeSpan.FromSeconds(10));

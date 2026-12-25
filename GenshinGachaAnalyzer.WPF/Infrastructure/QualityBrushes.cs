@@ -22,6 +22,23 @@ public static class QualityBrushes
     {
         double t = Math.Clamp((value - 1) / Math.Max(1, maximum - 1), 0, 1);
         byte Mix(byte a, byte b) => (byte)Math.Round(a + (b - a) * t);
-        var brush = new SolidColorBrush(Color.FromRgb(Mix(0x48, 0xFF), Mix(0xFF, 0x49), Mix(0x7A, 0x49))); brush.Freeze(); return brush;
+        var brush = new SolidColorBrush(Color.FromRgb(Mix(0x09, 0xE9), Mix(0xBD, 0x5A), Mix(0x83, 0x58))); brush.Freeze(); return brush;
     }
+}
+
+/// <summary>数字颜色随前景色切换，背景进度条保留原有的抽数比例。</summary>
+public sealed class PullInkConverter : System.Windows.Data.IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+    {
+        if (values is not [SolidColorBrush progress, SolidColorBrush text]) return System.Windows.DependencyProperty.UnsetValue;
+        byte Tint(byte channel, byte ink) => (byte)Math.Round(channel * .61 + ink * .39);
+        var c = progress.Color;
+        var brush = new SolidColorBrush(Color.FromRgb(Tint(c.R, text.Color.R), Tint(c.G, text.Color.G), Tint(c.B, text.Color.B)));
+        brush.Freeze();
+        return brush;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, System.Globalization.CultureInfo culture)
+        => throw new NotSupportedException();
 }

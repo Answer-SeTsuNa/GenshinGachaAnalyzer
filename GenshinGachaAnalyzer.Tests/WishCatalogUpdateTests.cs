@@ -48,19 +48,38 @@ public sealed class WishCatalogUpdateTests : IDisposable
         var catalog = Catalog(); catalog.Apply(await new WishCatalogUpdateService(client, CachePath).DownloadAsync(catalog, default));
         Assert.Single(catalog.Events); Assert.Equal(corrected.From, catalog.Events.Single().From);
     }
-    [Fact]
-    public async Task OfficialScheduleUpdatesEvenWhenCommunitySourceIsUnavailable()
+    [Theory]
+    [InlineData("ok")]
+    [InlineData("ambiguous")]
+    [InlineData("offline")]
+    public async Task OfficialScheduleUpdatesEvenWhenCommunitySourceIsUnavailable(string source)
     {
         using var client = new HttpClient(new Handler(r =>
         {
             if (r.RequestUri!.AbsoluteUri == WishCatalogUpdateService.EventUrl) throw new HttpRequestException();
             if (r.Method == HttpMethod.Post) return Json(OfficialItems(r.RequestUri.AbsolutePath.Contains("avatar") ? "avatar" : "weapon"));
+            if (r.RequestUri.AbsoluteUri == WishCatalogUpdateService.AnnouncementUrl)
+            {
+                Assert.Null(r.Headers.Authorization);
+                Assert.False(r.Headers.Contains("Cookie"));
+                if (source == "offline") throw new HttpRequestException();
+                const string url = "https://sdk-webstatic.mihoyo.com/banner.jpg";
+                var list = new[] {
+                    new { subtitle = "「官方卡池」祈愿", end_time = "2026-02-21 14:59:59", banner = url },
+                    new { subtitle = "「其他卡池」祈愿", end_time = "2026-02-21 14:59:59", banner = url + "2" },
+                    new { subtitle = "「官方卡池」祈愿", end_time = "2025-02-21 14:59:59", banner = url + "3" },
+                    new { subtitle = "「官方卡池」祈愿", end_time = "2026-02-21 14:59:59", banner = source == "ambiguous" ? url + "4" : "https://invalid.example/4.jpg" }
+                };
+                return Json(JsonSerializer.Serialize(new { retcode = 0, data = new { list = new[] { new { list } } } }));
+            }
             return Json(r.RequestUri.AbsoluteUri == WishCatalogUpdateService.OfficialListUrl ?
                 """{"retcode":0,"data":{"list":[{"gacha_id":"abc123","gacha_type":301,"begin_time":"2026-02-01 18:00:00","end_time":"2026-02-21 14:59:59"}]}}""" :
                 """{"gacha_type":301,"title":"「<color=#FFFFFF>官方</color>卡池」","r5_prob_list":[{"is_up":1,"item_id":-2,"item_name":"合成avatar","item_type":"角色"}],"r4_prob_list":[]}""");
         }));
         var snapshot = await new WishCatalogUpdateService(client, CachePath).DownloadAsync(Catalog(), default);
         var active = Assert.Single(snapshot.Events, e => e.Order == 0);
+        Assert.Equal(source == "ok" ? "https://sdk-webstatic.mihoyo.com/banner.jpg" : null, active.BannerUrl);
+        Assert.Equal(source == "ok", active.BannerFile != null);
         Assert.Equal("10000002", Assert.Single(active.UpGold)); Assert.Equal("「官方卡池」", active.Name);
         Assert.Equal(TimeSpan.FromHours(8), active.From.Offset); Assert.Contains("官方排期", active.PeriodText);
         Assert.Contains(snapshot.Events, e => e.Key == Event.Key);
