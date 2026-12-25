@@ -8,21 +8,28 @@ public partial class MainWindow : Window
     public static readonly DependencyProperty CompactNavigationProperty =
         DependencyProperty.Register(nameof(CompactNavigation), typeof(bool), typeof(MainWindow));
     public bool CompactNavigation => (bool)GetValue(CompactNavigationProperty);
-    private void LayoutResized(object sender, SizeChangedEventArgs e)
+    private void LayoutResized(object sender, SizeChangedEventArgs e) => UpdateToolbar();
+
+    private void UpdateToolbar()
     {
-        bool compact = e.NewSize.Width < 1320;
+        // 子控件的期望宽度可能比可见窗口大，按缩放前的客户区计算断点。
+        var width = Viewport.ActualWidth / ContentScale.ScaleX;
+        var height = Viewport.ActualHeight / ContentScale.ScaleY;
+        bool compact = width < 1320;
         SetValue(CompactNavigationProperty, compact);
         Rail.Width = compact ? 70 : 176;
-        ThemeQuick.Visibility = compact || e.NewSize.Height < 690 ? Visibility.Collapsed : Visibility.Visible;
-        var captions = e.NewSize.Width < 980 ? Visibility.Collapsed : Visibility.Visible;
+        ThemeQuick.Visibility = compact || height < 690 ? Visibility.Collapsed : Visibility.Visible;
+        var captions = width < 980 ? Visibility.Collapsed : Visibility.Visible;
         GameCaption.Visibility = LinkCaption.Visibility = ImportCaption.Visibility = ExportCaption.Visibility = captions;
-        AccountSummary.Visibility = e.NewSize.Width < 1280 ? Visibility.Collapsed : Visibility.Visible;
+        AccountSummary.Visibility = width < 1280 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private HwndSource? _source;
     public MainWindow(MainViewModel viewModel)
     {
-        InitializeComponent(); DataContext = viewModel;
+        InitializeComponent();
+        ContentScale.Changed += (_, _) => UpdateToolbar();
+        DataContext = viewModel;
         SourceInitialized += (_, _) =>
         {
             _source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);

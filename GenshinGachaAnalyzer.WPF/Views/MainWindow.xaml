@@ -30,10 +30,10 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
  </Window.Resources>
- <Grid>
+ <Grid x:Name="Viewport" SizeChanged="LayoutResized">
   <controls:ThemeBackdrop/>
   <Grid x:Name="LayoutRoot" SizeChanged="LayoutResized">
-   <Grid.LayoutTransform><ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}"/></Grid.LayoutTransform>
+   <Grid.LayoutTransform><ScaleTransform x:Name="ContentScale" ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}"/></Grid.LayoutTransform>
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <Border x:Name="Rail" Width="176" Background="{DynamicResource RailSurface}" BorderBrush="{DynamicResource CardEdge}" BorderThickness="0,0,1,0">
     <Grid Margin="10,16,10,12">
@@ -85,7 +85,7 @@
    <Grid Grid.Column="1" Margin="22,16,16,12">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Grid Margin="0,0,8,20">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
       <Grid>
        <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" Width="148" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="选择原神 UID" Margin="0,0,4,0"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Display}" /></DataTemplate></ComboBox.ItemTemplate>
@@ -107,27 +107,36 @@
      </Grid>
     </Button>
      </StackPanel>
-     <StackPanel x:Name="AccountSummary" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+     <StackPanel x:Name="AccountSummary" MaxWidth="226" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
       <TextBlock Text="{Binding ArchiveText}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}"/>
       <TextBlock Text="{Binding UpdatedText}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/>
      </StackPanel>
      <WrapPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <WrapPanel.Resources>
+       <Style x:Key="CompactAction" TargetType="Button" BasedOn="{StaticResource ToolbarAction}">
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding Visibility, ElementName=GameCaption}" Value="Collapsed">
+          <Setter Property="Padding" Value="5,8"/>
+         </DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </WrapPanel.Resources>
       <Button Content="{Binding CurrentRefreshLabel}" Command="{Binding CurrentRefreshCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" ToolTip="刷新当前 UID 的祈愿记录，未授权时登录米游社"/>
-      <Button Style="{StaticResource ToolbarAction}" Command="{Binding FetchCommand}" ToolTip="从游戏获取，按账号逐池增量同步" AutomationProperties.Name="从游戏获取">
+      <Button Style="{StaticResource CompactAction}" Command="{Binding FetchCommand}" ToolTip="从游戏获取，按账号逐池增量同步" AutomationProperties.Name="从游戏获取">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE7FC;" FontSize="15"/><TextBlock x:Name="GameCaption" Text="从游戏获取" Margin="6,0,0,0" VerticalAlignment="Center"/></StackPanel>
       </Button>
-      <Button Style="{StaticResource ToolbarAction}" Command="{Binding FetchUrlCommand}" ToolTip="粘贴国服祈愿历史链接" AutomationProperties.Name="URL">
+      <Button Style="{StaticResource CompactAction}" Command="{Binding FetchUrlCommand}" ToolTip="粘贴国服祈愿历史链接" AutomationProperties.Name="URL">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE71B;" FontSize="15"/><TextBlock x:Name="LinkCaption" Text="URL" Margin="6,0,0,0" VerticalAlignment="Center"/></StackPanel>
       </Button>
       <Border Background="{DynamicResource Line}" Width="1" Height="18" Margin="6,0"/>
-      <Button Style="{StaticResource ToolbarAction}" Command="{Binding ImportCommand}" ToolTip="导入祈愿记录" AutomationProperties.Name="导入 UIGF">
+      <Button Style="{StaticResource CompactAction}" Command="{Binding ImportCommand}" ToolTip="导入祈愿记录" AutomationProperties.Name="导入 UIGF">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE896;" FontSize="15"/><TextBlock x:Name="ImportCaption" Text="导入 UIGF" Margin="6,0,0,0" VerticalAlignment="Center"/></StackPanel>
       </Button>
-      <Button Style="{StaticResource ToolbarAction}" Command="{Binding ExportCommand}" ToolTip="导出祈愿记录" AutomationProperties.Name="导出 UIGF">
+      <Button Style="{StaticResource CompactAction}" Command="{Binding ExportCommand}" ToolTip="导出祈愿记录" AutomationProperties.Name="导出 UIGF">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE898;" FontSize="15"/><TextBlock x:Name="ExportCaption" Text="导出 UIGF" Margin="6,0,0,0" VerticalAlignment="Center"/></StackPanel>
       </Button>
       <Border Background="{DynamicResource Line}" Width="1" Height="18" Margin="6,0"/>
-      <Button x:Name="ClearAction" Style="{StaticResource ToolbarAction}" Command="{Binding ClearAccountCommand}" ToolTip="清空账号，操作前会先备份并确认 UID" AutomationProperties.Name="清空账号">
+      <Button x:Name="ClearAction" Style="{StaticResource CompactAction}" Command="{Binding ClearAccountCommand}" ToolTip="清空账号，操作前会先备份并确认 UID" AutomationProperties.Name="清空账号">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE74D;" FontSize="15"/></StackPanel>
       </Button>
      </WrapPanel>

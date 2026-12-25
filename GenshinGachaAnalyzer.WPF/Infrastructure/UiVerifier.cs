@@ -247,7 +247,10 @@ internal static partial class UiVerifier
                 shell.SelectedDisplayScale = shell.DisplayScales.Single(s => s.Value == "1.75");
                 await RenderAsync(window, Path.Combine(output, "06-compact-toolbar.png"));
                 var toolbarRight = window.ClearAction.TranslatePoint(new Point(window.ClearAction.ActualWidth, 0), window.LayoutRoot).X;
-                if (toolbarRight > window.LayoutRoot.ActualWidth || window.GameCaption.IsVisible)
+                if (window.GameCaption.IsVisible)
+                    throw new InvalidOperationException("高缩放下工具栏文字未收起。");
+                if (toolbarRight > window.LayoutRoot.ActualWidth ||
+                    window.ClearAction.TranslatePoint(new Point(window.ClearAction.ActualWidth, 0), window.Viewport).X > window.Viewport.ActualWidth)
                     throw new InvalidOperationException("高缩放下工具栏超出窗口。");
                 shell.SelectedDisplayScale = shell.DisplayScales.Single(s => s.Value == "1");
                 window.Height = 650;
