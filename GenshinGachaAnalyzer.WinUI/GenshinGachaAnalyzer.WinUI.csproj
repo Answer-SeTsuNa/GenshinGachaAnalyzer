@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources/App.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <Product>木偶祈愿分析</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.8.0" />
+    <Content Remove="Resources/Themes/*.png"/>
+    <ThemeArtwork Include="Resources/Themes/Sandrone.png;Resources/Themes/Ayaka.png;Resources/Themes/Klee.png;Resources/Themes/Zhongli.png;Resources/Themes/Furina.png;Resources/Themes/Varesa.png"/>
+    <Content Include="@(ThemeArtwork->Exists())" Link="Assets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="Resources/Quality/*.png;Resources/WishReference.png" Link="Assets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <ProjectReference Include="../GenshinGachaAnalyzer.Core/GenshinGachaAnalyzer.Core.csproj" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.251106002" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7175" />
+    <Content Include="Resources/App.ico;Resources/App.rounded.png;Resources/AppIcon.png;Resources/Items/*.png;Resources/Elements/*.png;Resources/Banners/*.png;Resources/Banners/*.jpg" Link="Assets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="../LICENSE;../THIRD_PARTY_NOTICES.md;../docs/*.LICENSE;../docs/*.NOTICE;../docs/THEME_SOURCES.md;../docs/THEME_ASSETS.json;../docs/ITEM_ASSETS.md" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="NormalizeEntry" AfterTargets="Publish">
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).pri;$(TargetDir)App.xbf" DestinationFolder="$(PublishDir)" />
+    <Exec Command="icacls.exe &quot;$(PublishDir)$(AssemblyName).exe&quot; /setintegritylevel Medium" />
+  </Target>
+</Project>

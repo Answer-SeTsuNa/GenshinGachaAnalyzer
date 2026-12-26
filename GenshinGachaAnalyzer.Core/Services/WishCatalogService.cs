@@ -46,7 +46,10 @@ public sealed class WishCatalogService
     {
         WishCatalogUpdateService.Validate(snapshot);
         if (snapshot.Events.Max(e => e.To) < CoveredThrough) throw new InvalidDataException("卡池资料覆盖范围倒退。");
-        _items = snapshot.Items.ToDictionary(i => i.Id);
+        // 老版本的缓存可能缺少新版安装包附带的角色与武器。
+        var merged = new Dictionary<string, WishItem>(_items);
+        foreach (var item in snapshot.Items) merged[item.Id] = item;
+        _items = merged;
         Events = snapshot.Events.OrderBy(e => e.From).ToArray(); UpdatedAt = snapshot.CheckedAt;
     }
     private static T[] Read<T>(string name)

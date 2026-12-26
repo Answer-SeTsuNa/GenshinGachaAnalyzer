@@ -1,8 +1,12 @@
 param(
-    [string]$InputFile = (Join-Path $PSScriptRoot '../GenshinGachaAnalyzer.WPF/Resources/AppIcon.png'),
-    [string]$OutputFile = (Join-Path $PSScriptRoot '../GenshinGachaAnalyzer.WPF/Resources/App.ico')
+    [string]$InputFile = (Join-Path $PSScriptRoot '../GenshinGachaAnalyzer.WinUI/Resources/AppIcon.png'),
+    [string]$OutputFile = (Join-Path $PSScriptRoot '../GenshinGachaAnalyzer.WinUI/Resources/App.ico'),
+    [switch]$Installer
 )
 $ErrorActionPreference = 'Stop'
+if ($Installer -and !$PSBoundParameters.ContainsKey('OutputFile')) {
+    $OutputFile = Join-Path $PSScriptRoot 'installer/Assets/Setup.ico'
+}
 Add-Type -AssemblyName PresentationCore,WindowsBase
 $bitmap = [Windows.Media.Imaging.BitmapImage]::new()
 $bitmap.BeginInit(); $bitmap.CacheOption = [Windows.Media.Imaging.BitmapCacheOption]::OnLoad
@@ -11,7 +15,16 @@ $bitmap.UriSource = [Uri]([IO.Path]::GetFullPath($InputFile)); $bitmap.EndInit()
 $art = [Windows.Media.DrawingVisual]::new()
 $brush = [Windows.Media.ImageBrush]::new($bitmap)
 $dc = $art.RenderOpen()
-$dc.DrawRoundedRectangle($brush, $null, [Windows.Rect]::new(0,0,1024,1024), 256, 256)
+if ($Installer) {
+    $dc.DrawRoundedRectangle($brush, $null, [Windows.Rect]::new(0,0,894,894), 224, 224)
+    $ink = [Windows.Media.SolidColorBrush]::new([Windows.Media.ColorConverter]::ConvertFromString('#302835'))
+    $gold = [Windows.Media.SolidColorBrush]::new([Windows.Media.ColorConverter]::ConvertFromString('#F5D7A2'))
+    $dc.DrawEllipse($ink, [Windows.Media.Pen]::new($gold, 26), [Windows.Point]::new(754,754), 255, 255)
+    $dc.DrawGeometry($gold, $null, [Windows.Media.Geometry]::Parse(
+        'M722,582 H786 V735 L865,656 910,701 754,857 598,701 643,656 722,735 Z M608,875 H900 V931 H608 Z'))
+} else {
+    $dc.DrawRoundedRectangle($brush, $null, [Windows.Rect]::new(0,0,1024,1024), 256, 256)
+}
 $dc.Close()
 $surface = [Windows.Media.Imaging.RenderTargetBitmap]::new(1024,1024,96,96,[Windows.Media.PixelFormats]::Pbgra32)
 $surface.Render($art)
@@ -45,5 +58,7 @@ try {
     }
     foreach ($frame in $frames) { $writer.Write([byte[]]$frame.Bytes) }
 } finally { $writer.Dispose() }
-[IO.File]::WriteAllBytes([IO.Path]::ChangeExtension([IO.Path]::GetFullPath($OutputFile), '.rounded.png'), $frames[-1].Bytes)
+if (!$Installer) {
+    [IO.File]::WriteAllBytes([IO.Path]::ChangeExtension([IO.Path]::GetFullPath($OutputFile), '.rounded.png'), $frames[-1].Bytes)
+}
 Write-Output 'Generated multi-size app icon (16-256px).'

@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $storeRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 [xml]$storeProps = Get-Content (Join-Path $storeRoot 'Directory.Build.props')
 $storeVersion = [string]$storeProps.Project.PropertyGroup.Version
-$published = Join-Path $storeRoot "artifacts/publish/v$storeVersion-win-x64"
-if (!(Test-Path -LiteralPath (Join-Path $published 'GenshinGachaAnalyzer.exe'))) { throw '先运行 Build.ps1 -Publish。' }
+$published = Join-Path $storeRoot "artifacts/publish/v$storeVersion-winui-x64"
+if (!(Test-Path -LiteralPath (Join-Path $published 'GenshinGachaAnalyzer.WinUI.exe'))) { throw '先运行 Build.ps1 -Publish。' }
 if ($Preview -and $IdentityFile) { throw 'Preview 不得使用正式身份文件。' }
 if ($Preview) {
     $identity = [pscustomobject]@{ Name='Muou.GenshinGachaAnalyzer.Preview'; Publisher='CN=Muou Development'; PublisherDisplayName='木偶'; DisplayName='木偶祈愿分析（商店开发预览）' }
@@ -27,11 +27,11 @@ Get-ChildItem -LiteralPath $published -File -Recurse | ForEach-Object {
     $target = Join-Path $layout $relative; [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
     [IO.File]::Copy($_.FullName,$target,$false)
 }
-& icacls.exe (Join-Path $layout 'GenshinGachaAnalyzer.exe') /setintegritylevel Medium | Out-Null
+& icacls.exe (Join-Path $layout 'GenshinGachaAnalyzer.WinUI.exe') /setintegritylevel Medium | Out-Null
 if ($LASTEXITCODE -ne 0) { throw '无法规范开发预览入口的完整性标记。' }
 $assets = Join-Path $layout 'StoreAssets'; [IO.Directory]::CreateDirectory($assets) | Out-Null
 Add-Type -AssemblyName System.Drawing
-$source = [Drawing.Image]::FromFile((Join-Path $storeRoot 'GenshinGachaAnalyzer.WPF/Resources/App.rounded.png'))
+$source = [Drawing.Image]::FromFile((Join-Path $storeRoot 'GenshinGachaAnalyzer.WinUI/Resources/App.rounded.png'))
 try {
     foreach ($spec in @(@('StoreLogo',50,50),@('Square44x44Logo',44,44),@('Square150x150Logo',150,150),@('Wide310x150Logo',310,150))) {
         $bitmap = [Drawing.Bitmap]::new([int]$spec[1],[int]$spec[2]); $graphics = [Drawing.Graphics]::FromImage($bitmap)
@@ -53,7 +53,7 @@ $manifest = @"
  <Properties><DisplayName>$display</DisplayName><PublisherDisplayName>$publisherDisplay</PublisherDisplayName><Logo>StoreAssets\StoreLogo.png</Logo></Properties>
  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
  <Resources><Resource Language="zh-cn"/></Resources>
- <Applications><Application Id="App" Executable="GenshinGachaAnalyzer.exe" EntryPoint="Windows.FullTrustApplication">
+ <Applications><Application Id="App" Executable="GenshinGachaAnalyzer.WinUI.exe" EntryPoint="Windows.FullTrustApplication">
   <uap:VisualElements DisplayName="$display" Description="本地原神祈愿记录管理与分析工具" BackgroundColor="#27231F" Square150x150Logo="StoreAssets\Square150x150Logo.png" Square44x44Logo="StoreAssets\Square44x44Logo.png"><uap:DefaultTile Wide310x150Logo="StoreAssets\Wide310x150Logo.png"/></uap:VisualElements>
  </Application></Applications>
  <Capabilities><Capability Name="internetClient"/><rescap:Capability Name="runFullTrust"/></Capabilities>

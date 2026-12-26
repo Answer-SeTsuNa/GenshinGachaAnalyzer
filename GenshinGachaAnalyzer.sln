@@ -5,8 +5,6 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GenshinGachaAnalyzer.Core", "GenshinGachaAnalyzer.Core\GenshinGachaAnalyzer.Core.csproj", "{088810E8-71B3-4200-9FB3-71A0963A34F4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GenshinGachaAnalyzer.WPF", "GenshinGachaAnalyzer.WPF\GenshinGachaAnalyzer.WPF.csproj", "{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GenshinGachaAnalyzer.Tests", "GenshinGachaAnalyzer.Tests\GenshinGachaAnalyzer.Tests.csproj", "{87AFFC6E-CB47-44D8-B2D7-4DB8C23EA6EC}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "项目约定", "项目约定", "{88DD2311-27A6-43B3-9338-8AD4D7748A50}"
@@ -16,6 +14,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "项目约定", "项目约�
 		README.md = README.md
 		LICENSE = LICENSE
 	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GenshinGachaAnalyzer.WinUI", "GenshinGachaAnalyzer.WinUI\GenshinGachaAnalyzer.WinUI.csproj", "{554DE87C-5615-4BCF-BD66-92D309093C04}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -39,18 +39,6 @@ Global
 		{088810E8-71B3-4200-9FB3-71A0963A34F4}.Release|x64.Build.0 = Release|Any CPU
 		{088810E8-71B3-4200-9FB3-71A0963A34F4}.Release|x86.ActiveCfg = Release|Any CPU
 		{088810E8-71B3-4200-9FB3-71A0963A34F4}.Release|x86.Build.0 = Release|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Debug|x64.Build.0 = Debug|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Debug|x86.Build.0 = Debug|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Release|Any CPU.Build.0 = Release|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Release|x64.ActiveCfg = Release|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Release|x64.Build.0 = Release|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Release|x86.ActiveCfg = Release|Any CPU
-		{732EC0F3-7B44-46C5-8C05-6F78B57E8A46}.Release|x86.Build.0 = Release|Any CPU
 		{87AFFC6E-CB47-44D8-B2D7-4DB8C23EA6EC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{87AFFC6E-CB47-44D8-B2D7-4DB8C23EA6EC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{87AFFC6E-CB47-44D8-B2D7-4DB8C23EA6EC}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -63,6 +51,18 @@ Global
 		{87AFFC6E-CB47-44D8-B2D7-4DB8C23EA6EC}.Release|x64.Build.0 = Release|Any CPU
 		{87AFFC6E-CB47-44D8-B2D7-4DB8C23EA6EC}.Release|x86.ActiveCfg = Release|Any CPU
 		{87AFFC6E-CB47-44D8-B2D7-4DB8C23EA6EC}.Release|x86.Build.0 = Release|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Debug|x64.Build.0 = Debug|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Debug|x86.Build.0 = Debug|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Release|Any CPU.Build.0 = Release|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Release|x64.ActiveCfg = Release|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Release|x64.Build.0 = Release|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Release|x86.ActiveCfg = Release|Any CPU
+		{554DE87C-5615-4BCF-BD66-92D309093C04}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

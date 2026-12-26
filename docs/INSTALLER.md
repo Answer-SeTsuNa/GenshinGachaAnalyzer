@@ -1,6 +1,6 @@
 # EXE 安装包
 
-下载 Releases 中的 `GenshinGachaAnalyzer-Setup-v版本号-win-x64.exe`，双击按中文向导安装。可选择目录和桌面快捷方式，开始菜单提供程序及卸载入口。默认目录为 `%LocalAppData%\Programs\GenshinGachaAnalyzer`，按当前用户安装，不请求管理员权限。
+下载 Releases 中的 `GenshinGachaAnalyzer-Setup-v版本号-winui-x64.exe`，双击按中文向导安装。可以选择安装目录。启动快捷方式统一放在 `%USERPROFILE%\DeskBox\自制工具`，开始菜单只保留卸载入口。默认目录为 `%LocalAppData%\Programs\GenshinGachaAnalyzer`，按当前用户安装，不请求管理员权限。
 
 安装包包含 .NET 运行环境、依赖库、官方游戏图标和许可证，不需要在线下载运行组件。支持 Windows 10 2004 及以上的 x64 兼容系统。ZIP 便携版继续提供。
 
@@ -29,7 +29,7 @@
 
 ## 隔离验证
 
-运行 `scripts/Verify-Installer.ps1`：在 artifacts 下的新目录安装实际发行 EXE，使用中文 / 空格路径；再次运行安装包，验证复用目录、版本登记、全部安装文件摘要和开始菜单快捷方式；以合成档案执行启动与 UI 验证，然后卸载并验证程序、快捷方式和卸载登记均已移除，合成用户文件保留。验证默认关闭桌面快捷方式，不占用作者的桌面入口。
+运行 `scripts/Verify-Installer.ps1`：在 artifacts 下的新目录安装实际发行 EXE，使用中文 / 空格路径；再次运行安装包，验证复用目录、版本登记、全部安装文件摘要、自制工具启动入口和开始菜单卸载入口；以合成档案执行启动与 UI 验证，然后卸载并验证程序、快捷方式和卸载登记均已移除，合成用户文件保留。日常本机验证使用 `-IsolatedRegistration`，生成独立安装标识和临时快捷方式，卸载时一并清理。已有同名入口时，验证脚本会中止以免覆盖。
 
 脚本遇到已有正式安装会拒绝测试，避免覆盖作者环境。可在干净 Windows 用户或 GitHub Actions 中运行。通过 `-PreviousInstallerPath` 指定旧安装包可验证旧版到新版升级。验证日志和截图仅保存在本地 artifacts；自动构建保留对应测试制品。
 

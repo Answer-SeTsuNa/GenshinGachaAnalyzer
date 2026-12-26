@@ -7,7 +7,7 @@
 下载对应版本产物后，可使用 GitHub CLI 验证：
 
 ```powershell
-gh attestation verify GenshinGachaAnalyzer-Setup-v0.1.20-win-x64.exe --repo Answer-SeTsuNa/GenshinGachaAnalyzer --signer-workflow Answer-SeTsuNa/GenshinGachaAnalyzer/.github/workflows/build.yml
+gh attestation verify GenshinGachaAnalyzer-Setup-v0.1.20-winui-x64.exe --repo Answer-SeTsuNa/GenshinGachaAnalyzer --signer-workflow Answer-SeTsuNa/GenshinGachaAnalyzer/.github/workflows/build.yml
 ```
 
 2026-10-15：SignPath Foundation 免费证书申请被拒，给出的原因是当前项目公开信誉和社区认可证据不足，可在获得更多真实使用与持续维护记录后重新申请。尚未取得授权证书。维护者、提交审核人和发布批准人为 GitHub 用户 `Answer-SeTsuNa`。申请联系信息不提交到公开仓库。
@@ -36,9 +36,9 @@ SHA256 校验用于确认文件完整性，不代替发行签名或安全检测�
 取得合法证书后，使用 Windows SDK SignTool，先签名，再验证、检查启动、打包并重新生成校验摘要：
 
 ```powershell
-signtool sign /sha1 <作者的证书指纹> /fd SHA256 /tr <证书服务商的RFC3161时间戳地址> /td SHA256 artifacts/publish/v0.1.12-win-x64/GenshinGachaAnalyzer.exe
-signtool verify /pa /v artifacts/publish/v0.1.12-win-x64/GenshinGachaAnalyzer.exe
-Get-AuthenticodeSignature artifacts/publish/v0.1.12-win-x64/GenshinGachaAnalyzer.exe
+signtool sign /sha1 <作者的证书指纹> /fd SHA256 /tr <证书服务商的RFC3161时间戳地址> /td SHA256 artifacts/publish/v0.1.12-winui-x64/GenshinGachaAnalyzer.WinUI.exe
+signtool verify /pa /v artifacts/publish/v0.1.12-winui-x64/GenshinGachaAnalyzer.WinUI.exe
+Get-AuthenticodeSignature artifacts/publish/v0.1.12-winui-x64/GenshinGachaAnalyzer.WinUI.exe
 ./scripts/Verify-Startup.ps1 -WithData -ComplexAppearance
 ./scripts/Package.ps1
 ```

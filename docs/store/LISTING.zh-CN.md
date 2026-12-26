@@ -35,7 +35,7 @@
 
 ## 审核备注草稿
 
-This is an unofficial local wish-history management utility for Genshin Impact. It does not perform purchases, gacha transactions, game injection, or gameplay modification. Core offline functionality can be reviewed by importing a synthetic UIGF fixture supplied in the submission materials; no real miHoYo account is required for offline review. Optional login uses official miHoYo services with transient in-memory credentials, and QR codes are generated locally. Only the standard runFullTrust capability needed by the existing WPF desktop app is requested; the app does not request elevation, drivers, services, or unvirtualizedResources. Store builds open Microsoft Store for application updates. Archive files are intentionally kept in a user-owned directory outside package-managed application data so that uninstalling the app does not delete user records.
+This is an unofficial local wish-history management utility for Genshin Impact. It does not perform purchases, gacha transactions, game injection, or gameplay modification. Core offline functionality can be reviewed by importing a synthetic UIGF fixture supplied in the submission materials; no real miHoYo account is required for offline review. Optional login uses official miHoYo services with transient in-memory credentials, and QR codes are generated locally. Only the standard runFullTrust capability needed by the existing WinUI 3 desktop app is requested; the app does not request elevation, drivers, services, or unvirtualizedResources. Store builds open Microsoft Store for application updates. Archive files are intentionally kept in a user-owned directory outside package-managed application data so that uninstalling the app does not delete user records.
 
 ## 提交前由维护者确认
 

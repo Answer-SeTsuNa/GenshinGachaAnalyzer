@@ -1,0 +1,32 @@
+[
+  {
+    "Name": "Klee",
+    "Url": "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/16cff1c00f651f98427fc3fbab7fc855_1896139197098586359.png",
+    "Sha256": "FCBA125F9F34F027D59D13EE017B2681F3AB6B4CD255B855B6272EAB64070A27"
+  },
+  {
+    "Name": "Zhongli",
+    "Url": "https://act-webstatic.hoyoverse.com/upload/contentweb/2022/07/22/e699d7e2413ed5dfb384ee48c2b872d3_2081056854784197634.png",
+    "Sha256": "A40242A6F12D72922B98AE16A6E12311B3335F84BED41CDC26AE29232A6F92E9"
+  },
+  {
+    "Name": "Ayaka",
+    "Url": "https://webstatic.hoyoverse.com/upload/uploadstatic/contentweb/20210715/2021071516533380974.png",
+    "Sha256": "C31030BAC4C7D17150AB3FCB21D384A6387623B16898704BA8202ED19099876D"
+  },
+  {
+    "Name": "Furina",
+    "Url": "https://fastcdn.hoyoverse.com/content-v2/hk4e/113447/e8d153da1a2dca7a07fd76397cd60612_2043628622447437530.png",
+    "Sha256": "531B1C081C15ABD84FE4D18B169BA6B203600826339A690594B56443491333A8"
+  },
+  {
+    "Name": "Varesa",
+    "Url": "https://fastcdn.hoyoverse.com/content-v2/hk4e/154718/377c16222797014f7d48b2fb5edb2790_4620997643700477730.png",
+    "Sha256": "9950DF92069DD82E68F86B82F64D3AE8281A077C0F507B143D8650A8F9DD9ED1"
+  },
+  {
+    "Name": "Sandrone",
+    "Url": "https://fastcdn.hoyoverse.com/content-v2/hk4e/164628/b7ac8ad4f04ac902fe72d21fea626b85_7160228098189552413.png",
+    "Sha256": "00BC6473A20B7D5D6ADAA01C9792E379F05804C37982A039D5CA656B6356A1C4"
+  }
+]

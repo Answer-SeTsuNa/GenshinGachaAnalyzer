@@ -2616,5 +2616,61 @@
     "Kind": "角色",
     "Rank": "5",
     "Icon": "https://fastcdn.mihoyo.com/static-resource-v2/2025/10/16/7328f006a498626b32a1e187c0dba1ea_3540908881493819725.png"
+  },
+  {
+    "Id": "12438",
+    "Name": "炎烈狮牙",
+    "Kind": "武器",
+    "Rank": "4",
+    "Icon": "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/6b21d489/225ceb824abda81daff61429cb31ae1e.png"
+  },
+  {
+    "Id": "12517",
+    "Name": "春潮",
+    "Kind": "武器",
+    "Rank": "5",
+    "Icon": "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/6b21d489/bd0c59964ed1ce800ff3a3b090c65458.png"
+  },
+  {
+    "Id": "14525",
+    "Name": "秘星典谕",
+    "Kind": "武器",
+    "Rank": "5",
+    "Icon": "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/6aea6776/ec4643eca7890833b5b415f7ad5dc79b.png"
+  },
+  {
+    "Id": "15517",
+    "Name": "银昼",
+    "Kind": "武器",
+    "Rank": "5",
+    "Icon": "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/6b21d489/16afe78e6c6c74126f27372003b575d5.png"
+  },
+  {
+    "Id": "10000136",
+    "Name": "米提亚",
+    "Kind": "角色",
+    "Rank": "5",
+    "Icon": "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/6aea6776/a024f93489bf998b23dd8a41746bbc17.png"
+  },
+  {
+    "Id": "10000137",
+    "Name": "瓦列里",
+    "Kind": "角色",
+    "Rank": "4",
+    "Icon": "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/6aea6776/2cd496faf46d4727430723b840e61881.png"
+  },
+  {
+    "Id": "10000147",
+    "Name": "达妮卡",
+    "Kind": "角色",
+    "Rank": "5",
+    "Icon": "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/6b21d489/0f7dacc54bbdd8c7c7be3a81d383ef68.png"
+  },
+  {
+    "Id": "10000149",
+    "Name": "安娜丝塔夏",
+    "Kind": "角色",
+    "Rank": "5",
+    "Icon": "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/6b21d489/20546c8ac9640ef7a6028c7619670c73.png"
   }
 ]

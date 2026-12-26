@@ -14,7 +14,7 @@ try {
     $release = $client.GetStringAsync("https://api.github.com/repos/Answer-SeTsuNa/GenshinGachaAnalyzer/releases/tags/v$Version").GetAwaiter().GetResult() | ConvertFrom-Json
     $proxies = @(Get-Content (Join-Path $verifyRoot 'GenshinGachaAnalyzer.Core/Resources/download-proxies.json') -Raw | ConvertFrom-Json)
     foreach ($proxy in $proxies) {
-        foreach ($fileName in @("GenshinGachaAnalyzer-Setup-v$Version-win-x64.exe", "GenshinGachaAnalyzer-v$Version-win-x64.zip")) {
+        foreach ($fileName in @("GenshinGachaAnalyzer-Setup-v$Version-winui-x64.exe", "GenshinGachaAnalyzer-v$Version-winui-x64.zip")) {
             $asset = @($release.assets | Where-Object {$_.name -eq $fileName})
             if ($asset.Count -ne 1) { throw "Missing release asset: $fileName" }
             $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, $proxy.Prefix + $asset[0].browser_download_url)
@@ -38,7 +38,7 @@ try {
         }
     }
     if ($FullInstaller) {
-        $installer = @($release.assets | Where-Object {$_.name -eq "GenshinGachaAnalyzer-Setup-v$Version-win-x64.exe"})[0]
+        $installer = @($release.assets | Where-Object {$_.name -eq "GenshinGachaAnalyzer-Setup-v$Version-winui-x64.exe"})[0]
         $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, $proxies[0].Prefix + $installer.browser_download_url)
         $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromMinutes(10))
         $response = $null; $input = $null; $output = $null

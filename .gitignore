@@ -39,7 +39,7 @@ artifacts/
 资源/
 安装包安装/
 scripts/dev/
-GenshinGachaAnalyzer.WPF/Resources/Themes/
+GenshinGachaAnalyzer.WinUI/Resources/Themes/
 *.log
 *.bak
 backups/

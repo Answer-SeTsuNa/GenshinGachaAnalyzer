@@ -55,10 +55,10 @@
 资源输出：
 
 - `GenshinGachaAnalyzer.Core/Resources/items.json`：显示和分析用的离线物品快照。
-- `GenshinGachaAnalyzer.WPF/Resources/Items/{物品ID}.png`：离线头像 / 武器图标。
-- `GenshinGachaAnalyzer.WPF/Resources/Items/sources.json`：实际下载文件的官方 URL、元数据接口、UTC 下载时间及 SHA256。
+- `GenshinGachaAnalyzer.WinUI/Resources/Items/{物品ID}.png`：离线头像 / 武器图标。
+- `GenshinGachaAnalyzer.WinUI/Resources/Items/sources.json`：实际下载文件的官方 URL、元数据接口、UTC 下载时间及 SHA256。
 
-本轮更新后，快照有 374 个物品，每个都有本地 PNG。尼可与其余缺少的图片共 126 张从上述官方接口补齐；其余早期镜像图片保留，**没有伪造它们的官方下载来源或写进官方来源清单**。若要把所有旧图统一为直接官方来源，运行 `-Force`。以后默认只补缺失图片；已有图片需要刷新时也使用 `-Force`。
+本轮更新后，快照有 382 个物品，每个都有本地 PNG。其中 134 张从上述官方接口补齐；其余早期镜像图片保留，**没有伪造它们的官方下载来源或写进官方来源清单**。若要把所有旧图统一为直接官方来源，运行 `-Force`。以后默认只补缺失图片；已有图片需要刷新时也使用 `-Force`。
 
 脚本不会更新 UP 排期、卡池宣传图或判断命定选择。它们仍由单独的已收录排期快照提供，不能从角色列表推导。当期名称与星级仅用于显示，原始抽卡记录不补写。
 

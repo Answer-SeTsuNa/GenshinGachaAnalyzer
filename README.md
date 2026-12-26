@@ -1,20 +1,20 @@
 # 木偶祈愿分析
 
-<img src="GenshinGachaAnalyzer.WPF/Resources/AppIcon.png" width="96" alt="木偶应用图标"/>
+<img src="GenshinGachaAnalyzer.WinUI/Resources/AppIcon.png" width="96" alt="木偶应用图标"/>
 
 **Windows 本地祈愿档案管理器**
 
 Microsoft Store 版需经过审核并正式发布后才能下载，是否开放请以实际商店页面为准；暂时无法安装时请选择安装版或便携版。[下载与商店安装指南](docs/DOWNLOADS.md) · [商店分发说明](docs/STORE.md) · [隐私政策](docs/store/PRIVACY.md)。
 
-记录永久留存，使用 UIGF 自由迁移。.NET 10 LTS / WPF / MVVM / LiveCharts2 / SQLite，代码采用 MIT 协议。
+记录永久留存，使用 UIGF 自由迁移。.NET 10 LTS / WinUI 3 / MVVM / SQLite，代码采用 MIT 协议。
 
 ## 获取与运行
 
 [打开最新发布页](https://github.com/Answer-SeTsuNa/GenshinGachaAnalyzer/releases/latest)，可选择安装版或便携版的公益代理 1、公益代理 2、GitHub 直连。新版本的下载链接由发布流程自动生成，无需逐次填写；软件设置页也提供这些渠道。
 
-**第一次使用，推荐安装版。** 下载名称包含 `Setup` 的 `.exe` 文件，双击后按中文提示点击“下一步”，安装完成后从桌面或开始菜单打开“木偶祈愿分析”。无需管理员权限；升级时先关闭软件，再安装新版，祈愿档案和设置会保留。
+**第一次使用，推荐安装版。** 下载名称包含 `Setup` 的 `.exe` 文件，双击后按中文提示点击“下一步”，安装完成后可直接启动，之后从 `%USERPROFILE%\DeskBox\自制工具` 打开“木偶祈愿分析”。无需管理员权限；升级时先关闭软件，再安装新版，祈愿档案和设置会保留。
 
-**便携版就是免安装版，需要先解压。** 下载 `win-x64.zip`，右键选择“全部解压”，打开解压文件夹里的 **GenshinGachaAnalyzer.exe**；请保留全部文件，不能在压缩包里直接运行，也不能只复制一个 EXE。记录保存在当前电脑的用户数据目录，复制程序文件夹不会把记录带到另一台电脑；换电脑请先导出再导入。含 `source` 的源码包供开发者使用。
+**便携版就是免安装版，需要先解压。** 下载 `winui-x64.zip`，右键选择“全部解压”，打开解压文件夹里的 **GenshinGachaAnalyzer.WinUI.exe**；请保留全部文件，不能在压缩包里直接运行，也不能只复制一个 EXE。记录保存在当前电脑的用户数据目录，复制程序文件夹不会把记录带到另一台电脑；换电脑请先导出再导入。含 `source` 的源码包供开发者使用。
 
 **微软商店安装步骤（正式上架后）**：开始菜单打开 Microsoft Store → 搜索“木偶祈愿分析” → 核对应用名称和图标 → 点击“获取 / 安装” → 完成后点击“打开”。[商店页面](https://apps.microsoft.com/detail/9P34RSKFWZGJ?hl=zh-CN&gl=CN)是否开放请以页面为准。商店版与桌面版档案独立，切换前请先导出全部账号，再到新版导入 UIGF。
 
@@ -42,7 +42,7 @@ Microsoft Store 版需经过审核并正式发布后才能下载，是否开放�
 | 角色 / 武器 | 按品质分组，原始橙 / 紫 / 蓝底图与记录内获取数量 |
 | 复刻日历 | 基于胡桃完整 UP 排期，时间按钮打开图片弹层，不依赖用户是否抽取 |
 | 祈愿规划 | 预算达成概率、逐金推演、垫池风险、命座花费、星辉返还、跨账号对比与明光动画标记 |
-| 概率速查 | 选命座和专武，填入自备抽数，查看当前概率和缺口。可开启八六折估算，模拟四星角色满命且星辉全部用于回抽的情况。完整表默认展开，点最左列切换命座，其他列只读。原图可放大。数据来自《原神 5.0 后概率综合表》（@一棵平衡树，2024-12）。 |
+| 概率速查 | 选命座和专武，填入自备抽数，查看当前概率和缺口。可开启八六折估算，模拟四星角色满命且星辉全部用于回抽的情况。自备抽数除以 0.86 后向下取整，用预计可抽次数查表，表中各档抽数和平均抽数保持原值。完整表默认展开，点最左列切换命座，其他列只读。原图可放大。数据来自《原神 5.0 后概率综合表》（@一棵平衡树，2024-12）。 |
 | 我的 | 总抽数、UP 均值、已知小保底连歪、活动空档、月度足迹与五星收藏；月度图可过滤常驻 |
 | 设置 | 六个主题、日夜 / 跟随系统、透明度与壁纸、缩放、游戏路径、备份、开发者日志 |
 
@@ -65,7 +65,7 @@ Microsoft Store 版需经过审核并正式发布后才能下载，是否开放�
 - 官方[捕获明光说明](https://www.hoyolab.com/article/32168979)给出综合概率与连续三轮保底条件。隐藏计数器、软保底和分位参考 [GGanalysis](https://github.com/OneBST/GGanalysis/blob/32b748ae25e13f6d5a5d11029d00f33305603607/GGanalysis/games/genshin_impact/gacha_model.py) 的拟合模型独立计算。历史动画列使用整段已知结果反推，抽后状态列只使用当时及以前的结果。可以补充自己的动画记忆，选择“不记得”可撤销。模型不代表官方结论或全服排名。
 - 星辉估算参考[祈愿返还](https://wiki.biligame.com/ys/祈愿)和[商城兑换](https://wiki.biligame.com/ys/商城)。净消耗按 5 星辉折合 1 抽，可兑换次数取整。
 
-内置 298 个活动排期、298 张卡池图片与 374 个物品及图标作为离线回退。启动或打开历史、复刻日历时自动检查资料，通常间隔 6 小时，排期过期或当期缺图时提前补查。设置页可手动更新。历史排期来自 Snap.Metadata，当期排期与图片来自米哈游官方祈愿接口和活动公告，角色与武器资料来自官方养成计算器。新增官方图片按需缓存，保留来源与 SHA256。资料只用于显示与分析，不覆盖原始记录。网络或校验失败时保留本地资料，未收录的时期保持未知。
+内置 298 个活动排期、298 张卡池图片与 382 个物品及图标作为离线回退。启动或打开历史、复刻日历时自动检查资料，通常间隔 6 小时，排期过期或当期缺图时提前补查。设置页可手动更新。历史排期来自 Snap.Metadata，当期排期与图片来自米哈游官方祈愿接口和活动公告，角色与武器资料来自官方养成计算器。新增官方图片按需缓存，保留来源与 SHA256。资料只用于显示与分析，不覆盖原始记录。网络或校验失败时保留本地资料，未收录的时期保持未知。
 
 维护者仍可运行 `./scripts/Sync-OfficialItemAssets.ps1` 刷新内置回退资源；日常卡池资料更新由应用直接完成，不需要维护者打包。来源核对、官方接口、命令及校验清单说明见 [角色与武器资源更新](docs/ITEM_ASSETS.md)。公开资料请求不携带 UID 或登录凭据；缓存位于数据目录的 catalog 子目录。
 
@@ -93,7 +93,9 @@ Microsoft Store 版需经过审核并正式发布后才能下载，是否开放�
 
 ## 数据目录与日志
 
-默认 %AppData%/GenshinGachaAnalyzer，设置里可打开：
+首次启动可以检查图标、选择主题和档案位置，再导入记录或查看演示。已有档案会直接进入总览，可在「设置 → 外观与主题」重新体验引导。
+
+默认目录为 `%AppData%/GenshinGachaAnalyzer`。首次选择其他本地目录时，程序会在所选目录下创建「木偶祈愿档案」，并在默认目录用 `profile.path` 记住位置。重新体验引导不会迁移已有记录。可在设置中打开档案目录。
 
     gacha.db             原始记录和账号
     settings.json        游戏路径、主题与外观偏好，不含 authkey
@@ -121,7 +123,7 @@ Microsoft Store 版需经过审核并正式发布后才能下载，是否开放�
 
 在已有本地快捷方式的开发机上，发布后先用隔离档案验证启动，再原位更新「自制工具」中的入口。若旧版本正在运行，新版会等同步、导入或登录完成后接替窗口。重复打开同一版本会回到原窗口。使用 `./scripts/Build.ps1 -Publish -OpenAfterPublish` 可在应用已关闭时也打开新版本。CI 不改动本地入口。
 
-发布输出 artifacts/publish/v版本号-win-x64；打包生成 EXE 安装包、二进制 ZIP、源码 ZIP 和 SHA256SUMS。首次安装包构建会下载并校验固定版本的编译工具，后续使用本地缓存。UI 和安装验证使用合成账号及新的隔离目录，拒绝实际 AppData 数据库；详见 [VERIFICATION.md](docs/VERIFICATION.md)。
+发布输出 artifacts/publish/v版本号-winui-x64；打包生成 EXE 安装包、二进制 ZIP、源码 ZIP 和 SHA256SUMS。首次安装包构建会下载并校验固定版本的编译工具，后续使用本地缓存。UI 和安装验证使用合成账号及新的隔离目录，拒绝实际 AppData 数据库；详见 [VERIFICATION.md](docs/VERIFICATION.md)。
 
 手动构建：
 
@@ -140,7 +142,7 @@ Microsoft Store 版需经过审核并正式发布后才能下载，是否开放�
     ./scripts/Bump-Version.ps1 -Preview
     ./scripts/Bump-Version.ps1
 
-前两位仅由作者决定。应用、UIGF 元信息和打包自动读取版本，避免多处不一致。实际仓库为公开的 [Answer-SeTsuNa/GenshinGachaAnalyzer](https://github.com/Answer-SeTsuNa/GenshinGachaAnalyzer)，已配置 WPF/appsettings.json 的 RepositoryUrl。项目代码使用 MIT 协议；游戏素材及第三方组件遵循 [第三方声明](THIRD_PARTY_NOTICES.md)。
+前两位仅由作者决定。应用、UIGF 元信息和打包自动读取版本，避免多处不一致。实际仓库为公开的 [Answer-SeTsuNa/GenshinGachaAnalyzer](https://github.com/Answer-SeTsuNa/GenshinGachaAnalyzer)。项目代码使用 MIT 协议；游戏素材及第三方组件遵循 [第三方声明](THIRD_PARTY_NOTICES.md)。
 
 ### Code signing policy
 
@@ -153,7 +155,7 @@ Windows EXE 签名采用 SignPath Foundation 免费开源服务申请流程，�
 ## 项目结构与来源
 
 - Core：不可变记录、SQLite、UIGF / 离线 Schema、获取、统计、设置与脱敏日志。
-- WPF：Views、ViewModels、Controls、Infrastructure、Services 和本地 Resources。
+- WinUI 3：Shell、页面、ViewModels、Services、Resources 和本地验证。
 - Tests：数据库、七版 UIGF、统计、缓存 / 模拟 API、脱敏与多账号回归；Fixtures 为合成资料。
 - docs / scripts / .github：兼容性、验证、来源、构建与发布。
 - 参考项目和原始资源目录不进入仓库或源码包；日志、数据库、备份、缓存和构建输出同样排除。
@@ -166,7 +168,7 @@ Windows EXE 签名采用 SignPath Foundation 免费开源服务申请流程，�
 
 ### 启动兼容与 Windows 提示
 
-WPF 通常使用默认硬件加速 / 系统回退；检测到游戏加加时，在初始化前限制本进程的旧式扩展点并选择软件渲染。壁纸在后台预先模糊，页面动画复用冻结位图，保留亚克力与日夜外观。启动阶段记录在本地 logs/runtime-日期.log。发布检查同时执行 Verify-Startup.ps1（真实选择控件、缓存与切换首帧耗时）和 Verify-Ui.ps1（页面布局）。
+WinUI 3 使用系统合成与本地主题资源，启动阶段记录在本地 logs/runtime-日期.log。发布检查同时执行 Verify-Startup.ps1 和 Verify-Ui.ps1，使用合成档案验证页面、主题、账号切换和本地授权保存。
 
 普通 Build / Publish、固定发布入口和安装器输出均修正生成 EXE 继承工作区 Low 标签的问题，避免正常双击后无法写入 AppData；不提权，不修改用户数据权限。启动验证检查实际进程完整性，覆盖普通 bin/Release 入口。详见 [启动排查](docs/STARTUP_TROUBLESHOOTING.md)。
 

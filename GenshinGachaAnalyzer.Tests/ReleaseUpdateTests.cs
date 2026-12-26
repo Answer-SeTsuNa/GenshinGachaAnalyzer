@@ -77,10 +77,10 @@ public sealed class ReleaseUpdateTests
     }
 
     [Theory]
-    [InlineData("https://github.com/owner/repo/releases/download/v0.1.27/GenshinGachaAnalyzer-Setup-v0.1.27-win-x64.exe?token=private")]
-    [InlineData("https://user:password@github.com/owner/repo/releases/download/v0.1.27/GenshinGachaAnalyzer-Setup-v0.1.27-win-x64.exe")]
-    [InlineData("https://github.com.evil.example/owner/repo/releases/download/v0.1.27/GenshinGachaAnalyzer-Setup-v0.1.27-win-x64.exe")]
-    [InlineData("http://github.com/owner/repo/releases/download/v0.1.27/GenshinGachaAnalyzer-Setup-v0.1.27-win-x64.exe")]
+    [InlineData("https://github.com/owner/repo/releases/download/v0.1.27/GenshinGachaAnalyzer-Setup-v0.1.27-winui-x64.exe?token=private")]
+    [InlineData("https://user:password@github.com/owner/repo/releases/download/v0.1.27/GenshinGachaAnalyzer-Setup-v0.1.27-winui-x64.exe")]
+    [InlineData("https://github.com.evil.example/owner/repo/releases/download/v0.1.27/GenshinGachaAnalyzer-Setup-v0.1.27-winui-x64.exe")]
+    [InlineData("http://github.com/owner/repo/releases/download/v0.1.27/GenshinGachaAnalyzer-Setup-v0.1.27-winui-x64.exe")]
     [InlineData("https://github.com/owner/repo/releases/tag/v0.1.27")]
     public void NeverPassesCredentialsOrNonReleaseAddressesToProxy(string url)
         => Assert.Throws<UserFacingException>(() => ReleaseDownloads.Links(url));

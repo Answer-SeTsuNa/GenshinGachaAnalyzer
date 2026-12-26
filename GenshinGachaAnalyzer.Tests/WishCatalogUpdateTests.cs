@@ -20,6 +20,16 @@ public sealed class WishCatalogUpdateTests : IDisposable
         new Dictionary<string, object> { ["id"] = kind == "avatar" ? 10000002 : 11501, ["name"] = "合成" + kind,
             [kind == "avatar" ? "avatar_level" : "weapon_level"] = 5, ["icon"] = "https://act-webstatic.mihoyo.com/hk4e/e20200928calculate/item_icon/synthetic.png" } } } });
     [Fact]
+    public void ApplyingOldCachePreservesBundledItemsMissingFromSnapshot()
+    {
+        var added = Item with { Id = "10000149", Name = "新增角色" };
+        var catalog = new WishCatalogService([Item, added], [Event]);
+        catalog.Apply(new(DateTimeOffset.UtcNow, [Item with { Name = "更新角色" }], [Event]));
+        Assert.Equal(added, catalog.FindById(added.Id));
+        Assert.Equal("更新角色", catalog.FindById(Item.Id)?.Name);
+    }
+
+    [Fact]
     public async Task UpdateAddsNewPeriodAndOfficialItemsAndSurvivesOfflineRestart()
     {
         var next = Event with { Name = "新卡池", Version = "1.1", From = Event.From.AddDays(21), To = Event.To.AddDays(21), BannerUrl = "https://sdk-webstatic.mihoyo.com/new.jpg" };

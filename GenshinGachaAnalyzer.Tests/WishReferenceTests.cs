@@ -43,23 +43,28 @@ public class WishReferenceTests
         Assert.Equal(meanHundredths / 100m, row.Mean);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(86, 100)]
+    [InlineData(400, 465)]
+    [InlineData(500, 581)]
+    [InlineData(99999, 116277)]
+    public void RefundOnlyConvertsBudget(int selfFunded, int available)
+    {
+        Assert.Equal(selfFunded, WishReference.AvailablePulls(selfFunded, false));
+        Assert.Equal(available, WishReference.AvailablePulls(selfFunded, true));
+    }
+
     [Fact]
-    public void RefundThresholdsRoundUpWithoutChangingPoster()
+    public void ConvertedBudgetCrossesEachOriginalThresholdAtFirstWholePull()
     {
         foreach (var row in WishReference.Rows)
+        for (int i = 0; i < row.Pulls.Count; i++)
         {
-            var discounted = row.BudgetTable(true);
-            Assert.Equal(row.Mean * 0.86m, discounted.Mean);
-            for (int i = 0; i < row.Pulls.Count; i++)
-            {
-                int n = discounted.Pulls[i];
-                Assert.Equal((int)Math.Ceiling(row.Pulls[i] * 0.86m), n);
-                Assert.Equal(WishReference.Levels[i], discounted.Band(n).Lower);
-                Assert.Equal(WishReference.Levels[i], discounted.Band(n - 1).Upper);
-            }
-            Assert.Same(row, row.BudgetTable(false));
+            int paid = (int)Math.Ceiling(row.Pulls[i] * 0.86m);
+            Assert.Equal(WishReference.Levels[i], row.Band(WishReference.AvailablePulls(paid, true)).Lower);
+            Assert.Equal(WishReference.Levels[i], row.Band(WishReference.AvailablePulls(paid - 1, true)).Upper);
         }
-        Assert.Equal(458, WishReference.Get(2, 1).Pulls[4]);
-        Assert.Equal(394, WishReference.Get(2, 1).BudgetTable(true).Pulls[4]);
     }
 }

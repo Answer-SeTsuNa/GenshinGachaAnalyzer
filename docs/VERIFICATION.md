@@ -1,12 +1,12 @@
 # 祈愿规划与问答验证
 
-使用独立合成档案，不读取真实用户记录。测试使用本机 WPF 窗口、SQLite 和离线计算。参考的公开规则见 [HoYoLAB](https://www.hoyolab.com/article/32168979)，社区双计数器见 [GGanalysis](https://github.com/OneBST/GGanalysis/blob/32b748ae25e13f6d5a5d11029d00f33305603607/GGanalysis/games/genshin_impact/gacha_model.py)。
+使用独立合成档案，不读取真实用户记录。测试使用本机 WinUI 3 窗口、SQLite 和离线计算。参考的公开规则见 [HoYoLAB](https://www.hoyolab.com/article/32168979)，社区双计数器见 [GGanalysis](https://github.com/OneBST/GGanalysis/blob/32b748ae25e13f6d5a5d11029d00f33305603607/GGanalysis/games/genshin_impact/gacha_model.py)。
 
 | 合成情境 | 验收结果 |
 | --- | --- |
 | 3 命，已垫 3 抽，历史连续三轮第二金获取 UP，预算 230 抽，目标 6 命 | 模型达标率 40.06%，50% 对应 244 抽。同预算中先在其他角色池用掉 10 抽，再抽目标为 37.39%。 |
 | 明光刚触发，有 180 抽，希望再拿 2 个 UP | 开始时达标率 48.75%。第 75 抽第一金歪了，剩余 105 抽，达标率 17.77%。第 150 抽大保底，余 30 抽，达标率 9.04%。可撤回模拟。 |
-| 概率速查 | 仅输入抽数。400 抽查 2 命 1 精估算 50%～75%，选 90% 后还差 58 抽。打开八六折和问号，需自备 394 抽，余 6 抽，概率为 90%～95%。关闭后恢复原表。完整表仅最左列有七个按钮。点 6 命 1 精仍按 400 抽和 90% 计算，还差 460 抽。核对表格收起、原图缩放、返回保留选择和最小窗口。 |
+| 概率速查 | 仅输入抽数。400 抽查 2 命 1 精估算 50%～75%，选 90% 后还差 58 抽。点圆圈问号查看说明。开启八六折后，自备 400 抽预计可抽 465 抽，90% 目标仍需 458 抽，多 7 抽，概率为 90%～95%。所有档位和平均抽数保持原图数值。关闭后按 400 抽计算。完整表仅最左列有七个按钮。点 6 命 1 精仍按 400 抽和 90% 计算，还差 460 抽。核对表格收起、原图缩放、返回保留选择和最小窗口。 |
 | 两个 UID 都歪 3 次，均记录到同一角色 3 命 | 成本分别为 491、388 抽，差的 103 抽来自目标角色出金间隔。第一位账号计入上一位 UP 后在另一个池垫的 5 抽，不计最后 3 抽。只看 1 至 3 命时为 435 抽。 |
 | 动画标注和手动参数 | 标注按记录 ID 与 UID 保存，还原为“不记得”后删除。原始记录一致。手动设置 A=2、B=8，在小保底模型下，下一金 UP 为 62.5%，明光为 25%。 |
 
@@ -138,7 +138,7 @@
 - artifacts/startup-v0.1.16-final-complex、final-empty、final-latest：ShellExecute 启动、页面 / 主题切换通过，含 2,832 条合成记录、4K 合成壁纸和模糊 40，以及空档案。均为完整性 8192；游戏加加保持运行，报告 OverlayDetected=true、ExtensionPointsDisabled=true、SoftwareOnly、GppModuleLoaded=false。历史旧版现场已加载 GPP64.dll 并无响应；测试未结束或改动游戏加加及作者卡死窗口。此结果限定于当前机器 / 当前叠加层版本，不保证阻止所有注入。
 - artifacts/ui-v0.1.16-final：93 张页面 PNG，bindings.log 0 字节；374 张物品图片与 298 张卡池图片完整解码通过。隔离交互预览正常显示，已核对新图标与合成档案界面。
 - artifacts/installer-v0.1.16-final-low：随机独立 AppId，在继承 Low 标签的中文 / 空格目录中安装、覆盖升级、快捷方式、1,118 个运行文件摘要、已安装应用启动与 93 张 UI PNG、卸载全部通过；合成用户文件保持原摘要。已安装应用完整性 8192，游戏加加共存与模块报告同上；测试登记和快捷方式已清理，未覆盖作者正式安装。
-- 应用与关于页图标使用资源/木偶图标.png 的 WPF 正式副本，PNG SHA256 与指定原图一致；ICO 含 16–256 像素的七种尺寸，安装器使用同一 ICO。
+- 应用与关于页图标使用资源/木偶图标.png 的 WinUI 3 正式副本，PNG SHA256 与指定原图一致；ICO 含 16–256 像素的七种尺寸，安装器使用同一 ICO。
 - 背景改用不随输入焦点切换的窗口模糊策略，保留系统 / 实色回退。最终 -VerifyBackdrop 检查未获得实际前台焦点，Computer Use 随后被作者按 Esc 中止；该项不计入通过项，失焦时的实际视觉效果仍待人工验收。离屏截图不作为原生材质正确的证据。
 - 所有数据库、设置、壁纸和导入内容均来自新建隔离目录或合成档案，未读取或修改作者真实 AppData 数据库。发布保留第三方许可证；安装目录、原始资源、日志、数据库和构建输出不进入源码包。CI 的安装回归已增加 Low 目录场景；本轮未推送或触发远程发布。
 
@@ -166,11 +166,11 @@
 - 米游社养成计算器官方 POST 列表实测无需 Cookie / UID / authkey 即返回 retcode 0。角色响应 148 行（多元素变体去重并排除旅行者），武器响应 252 行；脚本分页取得 374 个唯一物品。尼可 ID 10000131 对应实际官方 icon 地址已下载并人工检查头像。未将 HTTP 200 的旧式占位图片当作成功资源。
 - 本轮共从官方 icon URL 补齐 126 张缺失 PNG，目录现有 374 张，374 个物品条目无缺图。来源清单 126 个 SHA256 全部匹配。保留其余早期镜像图片及历史出处，没有伪造官方来源。
 - Sync-OfficialItemAssets.ps1 实测完整同步成功，后续 DryRun 待下载 0。语法检查通过；针对非官方域名、相似域名、明文 HTTP、含凭据查询参数与已知占位 PNG 的拒绝检查通过。维护脚本不改变原始记录、UP 排期或 UIGF 格式。
-- Release 在独立输出目录编译 0 警告 / 0 错误；Core xUnit 149 通过 / 0 失败 / 0 跳过。首次普通 Release 输出被旧窗口占用，未强制结束用户进程；先通过独立输出构建完成自包含发布。作者确认关闭后，标准 Build.ps1 -Publish -InProcessTests 也成功：0 警告 / 0 错误、149 项测试通过，普通 Release、版本目录与 latest 均已更新。发布 EXE、WPF DLL、Core DLL 的 SHA256 与已通过完整 UI 验证的产物一致。
+- Release 在独立输出目录编译 0 警告 / 0 错误；Core xUnit 149 通过 / 0 失败 / 0 跳过。首次普通 Release 输出被旧窗口占用，未强制结束用户进程；先通过独立输出构建完成自包含发布。作者确认关闭后，标准 Build.ps1 -Publish -InProcessTests 也成功：0 警告 / 0 错误、149 项测试通过，普通 Release、版本目录与 latest 均已更新。发布 EXE、WinUI 3 DLL、Core DLL 的 SHA256 与已通过完整 UI 验证的产物一致。
 - artifacts/startup-v0.1.12-latest：固定发布入口通过 ShellExecute、2,832 条合成记录、4K 合成壁纸与模糊 40 的启动 / 页面 / 主题验证，进程完整性 8192。版本目录与 latest 共 1,118 个文件逐项哈希一致，EXE 版本 0.1.12.0。
 - 作者关闭旧窗口后的复核：artifacts/startup-v0.1.12-final-build 与 artifacts/startup-v0.1.12-final-latest 均通过 ShellExecute、合成档案加载、页面 / 主题切换；两个进程完整性均为 8192。latest 另含 4K 合成壁纸与模糊 40 检查。
 - artifacts/ui-v0.1.12-release：完整 UI 验证通过，93 张 PNG，bindings.log 0 字节；374 张角色 / 武器 PNG 和 298 张卡池图片解码通过。
-- 新增真实 WPF URL 命令验证：切换已有 UID、新建 UID、首个页面保存后网络中断均保留正确选中账号，原账号内容不变。已查看新账号总览截图，UID 为合成 200000001，尼可头像正确显示。所有 API 响应为合成内容，数据库 / 设置为隔离目录；没有使用作者真实档案或凭据测试。
+- 新增真实 WinUI 3 URL 命令验证：切换已有 UID、新建 UID、首个页面保存后网络中断均保留正确选中账号，原账号内容不变。已查看新账号总览截图，UID 为合成 200000001，尼可头像正确显示。所有 API 响应为合成内容，数据库 / 设置为隔离目录；没有使用作者真实档案或凭据测试。
 - 官方接口和两个参考项目的直接来源、更新命令、保留的旧镜像边界详见 ITEM_ASSETS.md。项目约定已明确角色 / 武器图标使用官方图片，不生成替代素材。
 
 下列为前几轮的历史验证记录。
@@ -236,15 +236,15 @@
 
 ## 问题与修正范围
 
-0.1.6 排障日志显示实际启动的是普通 bin/Release/net10.0-windows10.0.19041.0/GenshinGachaAnalyzer.exe，进程完整性为 4096（Low），AppData 日志无法写入，数据库初始化被权限检查拒绝。现场文件标签确认普通 Release 和 RID Release EXE 仍继承 Low；上一轮仅修正版本发布与 latest，遗漏普通编译入口。
+0.1.6 排障日志显示实际启动的是普通 bin/Release/net10.0-windows10.0.19041.0/GenshinGachaAnalyzer.WinUI.exe，进程完整性为 4096（Low），AppData 日志无法写入，数据库初始化被权限检查拒绝。现场文件标签确认普通 Release 和 RID Release EXE 仍继承 Low；上一轮仅修正版本发布与 latest，遗漏普通编译入口。
 
-0.1.7 在 WPF 项目的 Build / Publish 之后处理生成的本项目 EXE，覆盖直接编译、Debug、Release、RID 与直接发布。latest 复制后继续单独修正。修正失败即构建失败。manifest 保持 asInvoker，不使用管理员权限，不更改工作区、AppData 的 ACL 或 Windows 安全设置。档案加载失败不再记录“初始化完成”。
+0.1.7 在 WinUI 3 项目的 Build / Publish 之后处理生成的本项目 EXE，覆盖直接编译、Debug、Release、RID 与直接发布。latest 复制后继续单独修正。修正失败即构建失败。manifest 保持 asInvoker，不使用管理员权限，不更改工作区、AppData 的 ACL 或 Windows 安全设置。档案加载失败不再记录“初始化完成”。
 
 没有读取真实数据库内容用于测试，没有迁移、清空或覆盖数据；文件元数据不能证明所有记录数量和完整性。
 
 ## 构建和启动
 
-- Release 与 Debug 编译均 0 警告 / 0 错误，生成 win-x64 自包含发布。
+- Release 与 Debug 编译均 0 警告 / 0 错误，生成 winui-x64 自包含发布。
 - Core xUnit 127 通过 / 0 失败 / 0 跳过，报告 artifacts/TestResults/core-tests-v0.1.7-inprocess.json。
 - 以下四个入口均通过 ShellExecute 启动、正常窗口渲染、2,832 条合成记录加载、七页三轮切换与 18 组主题 / 日夜选择检查。所有 process-integrity.txt 为 8192（Medium）。
 
@@ -255,7 +255,7 @@
 | Debug | artifacts/startup-v0.1.7-debug | 10483ms |
 | latest 自包含 | artifacts/startup-v0.1.7-latest | 10504ms |
 
-latest 用例同时使用 3840×2160 合成壁纸、模糊 40、夜晚牛牛、亚克力和半透明。以上总耗时包含固定测试等待，不是单次切换耗时；每次到下一 WPF 渲染帧的数据见 interaction-timings.json。
+latest 用例同时使用 3840×2160 合成壁纸、模糊 40、夜晚牛牛、亚克力和半透明。以上总耗时包含固定测试等待，不是单次切换耗时；每次到下一 WinUI 3 渲染帧的数据见 interaction-timings.json。
 
 ## 完整 UI 回归
 
@@ -266,8 +266,8 @@ latest 用例同时使用 3840×2160 合成壁纸、模糊 40、夜晚牛牛、�
 ## 复现
 
     ./scripts/Build.ps1 -Publish -InProcessTests
-    ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-build-check -ShellLaunch -WithData -ExecutablePath GenshinGachaAnalyzer.WPF/bin/Release/net10.0-windows10.0.19041.0/GenshinGachaAnalyzer.exe
-    ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-latest-check -ShellLaunch -WithData -ComplexAppearance -WallpaperBlur 40 -ExecutablePath artifacts/publish/latest-win-x64/GenshinGachaAnalyzer.exe
+    ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-build-check -ShellLaunch -WithData -ExecutablePath GenshinGachaAnalyzer.WinUI/bin/Release/net10.0-windows10.0.19041.0/GenshinGachaAnalyzer.WinUI.exe
+    ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-latest-check -ShellLaunch -WithData -ComplexAppearance -WallpaperBlur 40 -ExecutablePath artifacts/publish/latest-winui-x64/GenshinGachaAnalyzer.WinUI.exe
     ./scripts/Verify-Ui.ps1 -Published -OutputDirectory artifacts/ui-check
     ./scripts/Package.ps1
 
@@ -275,4 +275,4 @@ latest 用例同时使用 3840×2160 合成壁纸、模糊 40、夜晚牛牛、�
 
 当前应用未签名。普通 Release、RID Release 和 latest 入口检查未发现 Zone.Identifier；没有最初版本的现场记录，无法确认它当时为什么没有提示。微软说明未签名文件的新构建需要重新积累文件信誉；本地修正 Medium 标签不等于代码签名，不保证 SmartScreen 提示消失。见 [SIGNING.md](SIGNING.md)。本次 ShellExecute 检查未被系统提示阻挡，没有自动绕过安全窗口。
 
-上述检查只使用新建隔离目录和合成档案。作者原档案能否在新版本正常加载需要实际使用确认，没有用合成用例代替真实数据验证。游戏加加注入挂起是独立问题，未重新启用注入并宣称稳定共存。没有真实 authkey 联调；下一 WPF 渲染帧检查不保证所有硬件和叠加层组合的最终呈现性能。
+上述检查只使用新建隔离目录和合成档案。作者原档案能否在新版本正常加载需要实际使用确认，没有用合成用例代替真实数据验证。游戏加加注入挂起是独立问题，未重新启用注入并宣称稳定共存。没有真实 authkey 联调；下一 WinUI 3 渲染帧检查不保证所有硬件和叠加层组合的最终呈现性能。

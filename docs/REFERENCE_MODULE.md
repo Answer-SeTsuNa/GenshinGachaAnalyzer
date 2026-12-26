@@ -1,10 +1,10 @@
-# 参考模块定位与 WPF 适配
+# 参考模块定位与 WinUI 3 适配
 
 只读取祈愿与相关外观代码，未修改参考项目，也没有迁入账号登录、云服务、遥测或其他游戏功能。
 
 ## 胡桃 Snap.Hutao.Remastered 1.20.3
 
-主体为 src/Snap.Hutao.Remastered/Snap.Hutao.Remastered，采用 WinUI 3 + MVVM + 依赖注入。WPF 页面、模板和动效独立实现。
+主体为 src/Snap.Hutao.Remastered/Snap.Hutao.Remastered，采用 WinUI 3 + MVVM + 依赖注入。WinUI 3 页面、模板和动效独立实现。
 
 | 参考代码 | 本工具用途 |
 | --- | --- |
@@ -33,7 +33,7 @@
 | MainWindow.Background.cs | 背景图片、Tint 遮罩与可读面板分层 |
 | MainWindow.Window.cs | DesktopAcrylicBackdrop 对应的系统材质选择 |
 
-WPF 使用 DwmSetWindowAttribute 的系统背景类型 3 和背景图片 BlurEffect。Windows 不支持或关闭系统透明效果时回退，文字层不模糊。壁纸只从本机读取并后台解码。
+WinUI 3 使用 DwmSetWindowAttribute 的系统背景类型 3 和背景图片 BlurEffect。Windows 不支持或关闭系统透明效果时回退，文字层不模糊。壁纸只从本机读取并后台解码。
 
 未迁入 FufuLauncher 的登录、Cookie / stoken 生成 authkey、注入、签到等模块，符合纯本地档案与国服官方祈愿接口的边界。
 

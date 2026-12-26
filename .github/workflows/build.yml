@@ -22,13 +22,11 @@ jobs:
       - name: Restore, build, test and publish
         shell: pwsh
         run: ./scripts/Build.ps1 -Publish
-      - name: Verify startup and WPF pages with isolated data
+      - name: Verify startup and WinUI pages with isolated data
         shell: pwsh
         run: |
-          ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-empty
-          ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-wallpaper -WithData -ComplexAppearance
-          ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-shell -ShellLaunch -WithData -ComplexAppearance
-          ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-build -ShellLaunch -WithData -ExecutablePath GenshinGachaAnalyzer.WPF/bin/Release/net10.0-windows10.0.19041.0/GenshinGachaAnalyzer.exe
+          ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-build -ShellLaunch -Guide -ExecutablePath GenshinGachaAnalyzer.WinUI/bin/Release/net10.0-windows10.0.19041.0/win-x64/GenshinGachaAnalyzer.WinUI.exe
+          ./scripts/Verify-Startup.ps1 -OutputDirectory artifacts/startup-shell -ShellLaunch -Guide
           ./scripts/Verify-Ui.ps1 -Published -OutputDirectory artifacts/ui-release
       - name: Package clean source and binary
         shell: pwsh
@@ -63,7 +61,10 @@ jobs:
         if: always()
         with:
           name: test-results
-          path: artifacts/TestResults/*.trx
+          path: |
+            artifacts/TestResults/*.trx
+            artifacts/startup-*/*.txt
+            artifacts/ui-release/*.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

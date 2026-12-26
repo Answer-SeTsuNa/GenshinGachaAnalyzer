@@ -4,13 +4,13 @@ $root = Split-Path -Parent $PSScriptRoot
 [xml]$props = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props')
 $version = [string]$props.Project.PropertyGroup.Version
 $publish = Join-Path $root 'artifacts\publish'
-$entry = Get-Item -LiteralPath (Join-Path $publish "v$version-win-x64\GenshinGachaAnalyzer.exe")
+$entry = Get-Item -LiteralPath (Join-Path $publish "v$version-winui-x64\GenshinGachaAnalyzer.WinUI.exe")
 if ($entry.VersionInfo.ProductVersion.Split('+')[0] -ne $version) { throw '发布文件版本不符。' }
 $shortcut = Join-Path $env:USERPROFILE 'DeskBox\自制工具\木偶祈愿分析.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($shortcut)
 $previous = $link.TargetPath
-if ($previous -and [IO.Path]::GetRelativePath($publish, $previous) -notmatch '^(latest|v\d+\.\d+\.\d+)-win-x64\\GenshinGachaAnalyzer\.exe$') {
+if ($previous -and [IO.Path]::GetRelativePath($publish, $previous) -notmatch '^(latest|v\d+\.\d+\.\d+)-winui-x64\\GenshinGachaAnalyzer\.WinUI\.exe$') {
     throw '现有快捷方式指向其他项目，未改动。'
 }
 if ($link.Arguments) { throw '现有入口包含自定义参数，未改动。' }
@@ -31,9 +31,9 @@ Write-Output "本地入口已更新至 $version"
 
 # 仅检测本项目、当前用户会话的正式窗口。隔离测试与其他安装目录无需重启。
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
-$active = @(Get-CimInstance Win32_Process -Filter "Name='GenshinGachaAnalyzer.exe' AND SessionId=$session" |
+$active = @(Get-CimInstance Win32_Process -Filter "Name='GenshinGachaAnalyzer.WinUI.exe' AND SessionId=$session" |
     Where-Object { $_.ExecutablePath -and $_.CommandLine -notmatch '--verify-' -and
-        [IO.Path]::GetRelativePath($publish, $_.ExecutablePath) -match '^(latest|v\d+\.\d+\.\d+)-win-x64\\GenshinGachaAnalyzer\.exe$' })
+        [IO.Path]::GetRelativePath($publish, $_.ExecutablePath) -match '^(latest|v\d+\.\d+\.\d+)-winui-x64\\GenshinGachaAnalyzer\.WinUI\.exe$' })
 if ($active.ExecutablePath -contains $entry.FullName) { return }
 if (!$OpenAfterPublish -and !$active.Count) { return }
 foreach ($instance in $active) {
@@ -41,18 +41,15 @@ foreach ($instance in $active) {
     if (!$old -or $old.Path -ne $instance.ExecutablePath) { continue }
     $oldVersion = [version]$old.MainModule.FileVersionInfo.FileVersion
     if ($oldVersion -ge [version]$entry.VersionInfo.FileVersion) { return }
-    # 首次迁移时旧版尚未支持窗口交接。只走正常关闭，绝不强行终止用户进程。
-    if ($oldVersion -lt [version]'0.2.10.0') {
-        if ($old.Path -ne $previous -or $old.MainWindowTitle -ne '木偶祈愿分析' -or
-            !$old.CloseMainWindow() -or !$old.WaitForExit(10000)) {
-            throw '旧版尚未正常关闭，已保留原进程。'
-        }
+    # WinUI 版不处理旧版的窗口交接参数。只请求快捷方式指向的旧窗口正常退出。
+    if ($old.Path -ne $previous -or $old.MainWindowTitle -ne '木偶祈愿分析' -or
+        !$old.CloseMainWindow() -or !$old.WaitForExit(10000)) {
+        throw '旧版尚未正常关闭，已保留原进程。'
     }
 }
 $start = [Diagnostics.ProcessStartInfo]::new($entry.FullName)
 $start.WorkingDirectory = $entry.DirectoryName
 $start.UseShellExecute = $false
-$start.ArgumentList.Add('--after-update')
 $newProcess = [Diagnostics.Process]::Start($start)
 try {
     $until = [datetime]::UtcNow.AddSeconds(80)

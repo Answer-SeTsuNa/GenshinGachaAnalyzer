@@ -38,13 +38,13 @@ public sealed record WishReference(int Constellation, int Refinement, decimal Me
 
     public string Name => $"{Constellation}命{Refinement}精";
 
-    // 星辉回抽是预算假设。表中每档的所需自备抽数向上取整，原始分位表保持不变。
-    public const decimal RefundCost = 0.86m;
-    public WishReference BudgetTable(bool refund) => !refund ? this : this with
+    // 只把自备预算折算成可抽次数，始终用原图的抽数查表。
+    private const decimal RefundCost = 0.86m;
+    public static int AvailablePulls(int selfFunded, bool refund)
     {
-        Pulls = Pulls.Select(n => (int)Math.Ceiling(n * RefundCost)).ToArray(),
-        Mean = Mean * RefundCost
-    };
+        ArgumentOutOfRangeException.ThrowIfNegative(selfFunded);
+        return refund ? (int)Math.Floor(selfFunded / RefundCost) : selfFunded;
+    }
 
     // 档位只给下界。预算恰好达到某档时，不能反推出达成概率恰好等于表头百分比。
     public (int Lower, int? Upper, int? NextPulls) Band(int budget)

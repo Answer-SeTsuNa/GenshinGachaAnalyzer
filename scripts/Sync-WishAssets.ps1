@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $metadataPath = Join-Path $workspace $MetadataDirectory
 $events = Get-Content -LiteralPath (Join-Path $metadataPath 'GachaEvent.json') -Raw | ConvertFrom-Json
-$assetDirectory = Join-Path $workspace 'GenshinGachaAnalyzer.WPF/Resources/Banners'
+$assetDirectory = Join-Path $workspace 'GenshinGachaAnalyzer.WinUI/Resources/Banners'
 New-Item -ItemType Directory -Path $assetDirectory -Force | Out-Null
 $jobs = foreach ($event in $events) {
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($event.Banner))).Substring(0, 20).ToLowerInvariant()

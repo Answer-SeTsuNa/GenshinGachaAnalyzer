@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $catalogPath = Join-Path $workspace 'GenshinGachaAnalyzer.Core/Resources/items.json'
-$assetDirectory = Join-Path $workspace 'GenshinGachaAnalyzer.WPF/Resources/Items'
+$assetDirectory = Join-Path $workspace 'GenshinGachaAnalyzer.WinUI/Resources/Items'
 $manifestPath = Join-Path $assetDirectory 'sources.json'
 $headers = @{
     'User-Agent' = 'Mozilla/5.0'

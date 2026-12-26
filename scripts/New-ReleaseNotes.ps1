@@ -15,8 +15,8 @@ $lines.Add('')
 $lines.Add('| 版本 | 公益代理 1 | 公益代理 2 | GitHub 直连 |')
 $lines.Add('| --- | --- | --- | --- |')
 foreach ($package in @(
-    @{Label='安装版'; File="GenshinGachaAnalyzer-Setup-v$Version-win-x64.exe"},
-    @{Label='便携版'; File="GenshinGachaAnalyzer-v$Version-win-x64.zip"}
+    @{Label='安装版'; File="GenshinGachaAnalyzer-Setup-v$Version-winui-x64.exe"},
+    @{Label='便携版'; File="GenshinGachaAnalyzer-v$Version-winui-x64.zip"}
 )) {
     $url = $assetRoot + $package.File
     $links = @($proxies | ForEach-Object { '[下载](' + $_.Prefix + $url + ')' })
@@ -27,8 +27,8 @@ $lines.Add('公益代理由第三方提供，连接失败时请切换渠道。�
 $lines.Add('')
 $lines.Add('### 第一次使用怎么选？')
 $lines.Add('')
-$lines.Add('- **安装版（推荐新手）**：双击下载的安装文件，按中文提示点击“下一步”。安装后从桌面或开始菜单打开“木偶祈愿分析”。升级时先关闭软件，再安装新版，已有记录和设置会保留。')
-$lines.Add('- **便携版（免安装）**：右键下载的压缩包，选择“全部解压”；打开解压文件夹，双击 **GenshinGachaAnalyzer.exe**。请保留所有文件和子文件夹，不要在压缩包里直接运行，也不要只复制一个 EXE。')
+$lines.Add('- **安装版（推荐新手）**：双击下载的安装文件，按中文提示点击“下一步”。安装后可直接启动，之后从 `%USERPROFILE%\DeskBox\自制工具` 打开“木偶祈愿分析”。升级时先关闭软件，再安装新版，已有记录和设置会保留。')
+$lines.Add('- **便携版（免安装）**：右键下载的压缩包，选择“全部解压”；打开解压文件夹，双击 **GenshinGachaAnalyzer.WinUI.exe**。请保留所有文件和子文件夹，不要在压缩包里直接运行，也不要只复制一个 EXE。')
 $lines.Add('- 两种版本功能相同。便携版的记录仍保存在这台电脑的用户数据目录，搬走程序文件夹不会带走记录；换电脑请先在软件中导出全部账号，再在新电脑导入 UIGF。含 source 的源码包供开发者使用。')
 $lines.Add('')
 $lines.Add('### 微软商店安装')

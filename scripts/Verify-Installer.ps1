@@ -11,17 +11,20 @@ if (!$output.StartsWith($artifactRoot + [IO.Path]::DirectorySeparatorChar, [Stri
 }
 $verificationId = if ($IsolatedRegistration) { 'GachaVerify.' + [guid]::NewGuid().ToString('N') } else { 'GenshinGachaAnalyzer' }
 if ($IsolatedRegistration -and $PreviousInstallerPath) { throw '隔离登记不支持使用正式旧安装包。' }
+$linkName = if ($IsolatedRegistration) { "$verificationId.lnk" } else { "木偶祈愿分析.lnk" }
+$linkPath = Join-Path $env:USERPROFILE "DeskBox\自制工具\$linkName"
+if (Test-Path -LiteralPath $linkPath) { throw "已有启动入口，请使用 -IsolatedRegistration 隔离验证。" }
 $registryPath = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + $verificationId + '_is1'
 $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryView]::Registry64)
 $existing = $registry.OpenSubKey($registryPath)
 if ($existing) { $existing.Dispose(); $registry.Dispose(); throw '检测到已有正式安装，拒绝覆盖。请在干净测试用户或 CI 中运行安装验证。' }
-$setup = Join-Path $artifactRoot "GenshinGachaAnalyzer-Setup-v$version-win-x64.exe"
+$setup = Join-Path $artifactRoot "GenshinGachaAnalyzer-Setup-v$version-winui-x64.exe"
 if (!(Test-Path -LiteralPath $setup)) { throw '请先运行 Package.ps1。' }
 [IO.Directory]::CreateDirectory($output) | Out-Null
 if ($IsolatedRegistration) {
     # 单独 AppId 与安装包，绝不覆盖作者已有安装/快捷方式/卸载登记。
     $compiler = & (Join-Path $PSScriptRoot 'Get-InnoSetup.ps1')
-    $publish = Join-Path $artifactRoot "publish/v$version-win-x64"
+    $publish = Join-Path $artifactRoot "publish/v$version-winui-x64"
     & $compiler '/Qp' "/DAppVersion=$version" "/DProjectRoot=$verificationRoot" "/DPublishDir=$publish" "/DInstallerAppId=$verificationId" "/O$output" '/Fverification-setup' (Join-Path $PSScriptRoot 'installer/GenshinGachaAnalyzer.iss')
     if ($LASTEXITCODE -ne 0) { throw '隔离安装包构建失败。' }
     $setup = Join-Path $output 'verification-setup.exe'
@@ -34,8 +37,10 @@ $testIntegrity = if ($LowIntegrityDirectory) { '(OI)(CI)L' } else { '(OI)(CI)M' 
 & icacls.exe $output /setintegritylevel $testIntegrity | Out-Null
 if ($LASTEXITCODE -ne 0) { throw '无法准备正常完整性的隔离安装目录。' }
 $installDirectory = Join-Path $output '中文 安装目录'
-$groupName = 'GachaInstallerVerification-' + [guid]::NewGuid().ToString('N')
+# 禁用程序组选择页后，Inno 会忽略 /GROUP 参数，测试包在编译时指定独立组名。
+$groupName = if ($IsolatedRegistration) { $verificationId } else { '木偶祈愿分析' }
 $groupDirectory = Join-Path ([Environment]::GetFolderPath('Programs')) $groupName
+if (Test-Path -LiteralPath $groupDirectory) { throw '已有同名程序组，请使用 -IsolatedRegistration 隔离验证。' }
 $uninstaller = Join-Path $installDirectory 'unins000.exe'
 $steps = [Collections.Generic.List[string]]::new()
 function Invoke-InstallerProcess([string]$Executable, [string[]]$Arguments) {
@@ -105,7 +110,7 @@ try {
     if ($registration.Version -ne $version -or [IO.Path]::GetFullPath($registration.Location).TrimEnd('\') -ne $installDirectory) { throw '覆盖升级后版本或位置不正确。' }
     foreach ($hash in $sentinelHashes) { if ((Get-FileHash -LiteralPath $hash.Path).Hash -ne $hash.Hash) { throw '升级修改了用户文件。' } }
     $steps.Add('覆盖升级复用安装位置，版本正确，合成用户文件完整。')
-    $publish = Join-Path $artifactRoot "publish/v$version-win-x64"
+    $publish = Join-Path $artifactRoot "publish/v$version-winui-x64"
     $fileCount = 0
     foreach ($file in Get-ChildItem -LiteralPath $publish -Recurse -File) {
         if ($file.Extension -eq '.pdb') { continue }
@@ -115,20 +120,21 @@ try {
         $fileCount++
     }
     $steps.Add("$fileCount 个运行文件、资源与许可证逐项 SHA256 校验通过。")
-    $linkPath = Join-Path $groupDirectory '木偶祈愿分析.lnk'
-    if (!(Test-Path -LiteralPath $linkPath)) { throw "缺少开始菜单快捷方式：$linkPath" }
+    if (Test-Path -LiteralPath (Join-Path $groupDirectory "木偶祈愿分析.lnk")) { throw "开始菜单不应出现重复的启动入口。" }
+    if (!(Test-Path -LiteralPath $linkPath)) { throw "缺少自制工具快捷方式：$linkPath" }
     $link = [InstallerShortcutReader]::Read($linkPath)
-    $exe = Join-Path $installDirectory 'GenshinGachaAnalyzer.exe'
-    if ($link[0] -ne $exe -or $link[1] -ne $installDirectory) { throw "开始菜单快捷方式指向错误。目标：$($link[0])；工作目录：$($link[1])；预期：$exe" }
+    $exe = Join-Path $installDirectory 'GenshinGachaAnalyzer.WinUI.exe'
+    if ($link[0] -ne $exe -or $link[1] -ne $installDirectory) { throw "自制工具快捷方式指向错误。目标：$($link[0])；工作目录：$($link[1])；预期：$exe" }
     if (!(Test-Path -LiteralPath (Join-Path $groupDirectory '卸载 木偶祈愿分析.lnk'))) { throw '缺少卸载快捷方式。' }
-    $steps.Add('开始菜单程序与卸载快捷方式正确。')
-    & (Join-Path $PSScriptRoot 'Verify-Startup.ps1') -ExecutablePath $exe -OutputDirectory (Join-Path $output 'startup') -ShellLaunch -WithData -ComplexAppearance
+    $steps.Add('自制工具启动入口和开始菜单卸载入口正确。')
+    & (Join-Path $PSScriptRoot 'Verify-Startup.ps1') -ExecutablePath $exe -OutputDirectory (Join-Path $output 'startup') -ShellLaunch -Guide
     & (Join-Path $PSScriptRoot 'Verify-Ui.ps1') -ExecutablePath $exe -OutputDirectory (Join-Path $output 'ui')
     $steps.Add('已安装应用启动与合成档案 UI 验证通过，未读取真实 AppData 数据库。')
     Invoke-InstallerProcess $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$(Join-Path $output 'uninstall.log')")
     if (Test-Path -LiteralPath $exe) { throw '卸载后仍存在应用入口。' }
     $remainingKey = $registry.OpenSubKey($registryPath)
     if ($remainingKey) { $remainingKey.Dispose(); throw '卸载登记未移除。' }
+    if (Test-Path -LiteralPath $linkPath) { throw "卸载后仍存在启动快捷方式。" }
     if (Test-Path -LiteralPath $groupDirectory) { throw '开始菜单快捷方式未清理。' }
     foreach ($hash in $sentinelHashes) { if ((Get-FileHash -LiteralPath $hash.Path).Hash -ne $hash.Hash) { throw '卸载修改了用户文件。' } }
     $steps.Add('卸载清理程序、快捷方式和登记；合成用户文件保留。')

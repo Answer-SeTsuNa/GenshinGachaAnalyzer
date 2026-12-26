@@ -48,7 +48,7 @@ try {
     $null = $child.Handle # 提前持有外部激活进程的句柄，确保退出后仍能取得退出码。
     try { if (!$child.WaitForExit(60000)) { $child.Kill(); throw '开发包启动验证超时。' }; $exitCode = $child.ExitCode; if($exitCode -ne 0) { throw "开发包启动验证失败，进程 $childId，退出码 [$exitCode]。" } } finally { $child.Dispose() }
     if ((Get-Content -LiteralPath (Join-Path $startup 'package-identity.txt') -Raw).Trim() -ne 'Packaged') { throw '测试进程没有实际包身份。' }
-    # 再次激活同一已注册包，走完整 WPF 回归；每次都使用全新合成档案目录。
+    # 再次激活同一已注册包，走完整 WinUI 3 回归；每次都使用全新合成档案目录。
     $ui = Join-Path $output 'ui'
     if (!$StartupOnly) {
     $childId = [GachaStoreActivation]::Start($aumid,('--verify-ui "' + $ui + '" "' + $fixture + '"'))

@@ -52,6 +52,18 @@ public sealed class PersonalAnalysisTests
         Assert.Equal(3, report.Total); Assert.Equal(2, report.Months.Single().Count);
     }
     [Fact]
+    public void MonthlyChartFiltersOnlyStandardAndNeverCountsBeginnerOrMissingMonths()
+    {
+        var entries = new[] { ("200", 2026, 2), ("100", 2026, 1), ("400", 2025, 12), ("302", 2025, 12), ("500", 2026, 3) }
+            .Select((x, i) => TestData.Record((i + 1).ToString(), x.Item1) with { Time = new(x.Item2, x.Item3, 1) }).ToArray();
+        Assert.Equal(new[] { new MonthlyDraws("2025-12", 2), new MonthlyDraws("2026-03", 1) },
+            PersonalAnalysisService.ByMonth(entries));
+        Assert.Equal(new[] { new MonthlyDraws("2025-12", 2), new MonthlyDraws("2026-02", 1), new MonthlyDraws("2026-03", 1) },
+            PersonalAnalysisService.ByMonth(entries, true));
+        Assert.Empty(PersonalAnalysisService.ByMonth(entries.Take(2)));
+        Assert.Empty(PersonalAnalysisService.ByMonth([], true));
+    }
+    [Fact]
     public void EmptyArchiveHasNoInventedAveragesOrGaps()
     {
         var report = new PersonalAnalysisService(Catalog()).Analyze([], new(2025, 1, 15));
