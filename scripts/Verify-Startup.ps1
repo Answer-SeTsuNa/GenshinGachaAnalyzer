@@ -23,7 +23,10 @@ try {
     $start.UseShellExecute = [bool]$ShellLaunch
     $process = [Diagnostics.Process]::Start($start)
     if (!$process.WaitForExit(180000)) { $process.Kill($true); throw "WinUI 启动检查超时：$output" }
-    if ($process.ExitCode -ne 0 -or !(Test-Path (Join-Path $output 'ok.txt'))) { throw "WinUI 启动检查失败，退出码 $($process.ExitCode)：$output" }
+    if ($process.ExitCode -ne 0 -or !(Test-Path (Join-Path $output 'ok.txt'))) {
+        Get-ChildItem $output -Filter '*.txt' | ForEach-Object { Get-Content $_.FullName -Tail 12 }
+        throw "WinUI 启动检查失败，退出码 $($process.ExitCode)：$output"
+    }
     Get-Content (Join-Path $output 'ok.txt')
 } finally {
     if ($null -eq $previousGuide) { Remove-Item Env:MARIONETTE_VERIFY_GUIDE -ErrorAction SilentlyContinue } else { $env:MARIONETTE_VERIFY_GUIDE = $previousGuide }

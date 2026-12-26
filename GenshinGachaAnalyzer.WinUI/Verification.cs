@@ -39,8 +39,22 @@ internal sealed partial class Shell
         try
         {
             if (!newProfile || guideStep != 0) throw new InvalidOperationException("first run");
-            Task ClickGuide(string label) => ClickButton(Find<Button>(root).First(b =>
-                Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == label));
+            async Task ClickGuide(string label)
+            {
+                for (int attempt = 0; attempt < 150; attempt++)
+                {
+                    var button = Find<Button>(root).FirstOrDefault(b => b.IsLoaded && b.IsEnabled &&
+                        (Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == label ||
+                         b.Content as string == label));
+                    if (button != null)
+                    {
+                        await ClickButton(button);
+                        return;
+                    }
+                    await Task.Delay(20);
+                }
+                throw new InvalidOperationException($"Missing button '{label}', page {page}, guide {guideStep}.");
+            }
             if (Environment.GetEnvironmentVariable("MARIONETTE_VERIFY_GUIDE") == "1")
             {
                 await Capture("welcome", delay: 950);
@@ -65,7 +79,7 @@ internal sealed partial class Shell
                     throw new InvalidOperationException("save onboarding");
                 Navigate(8);
                 await WaitForEntrance();
-                await ClickButton(Find<Button>(root).First(b => b.Content as string == "重新体验首次引导"));
+                await ClickGuide("重新体验首次引导");
                 await ClickGuide("开始设置");
                 await ClickGuide("恢复默认图标");
                 await ClickGuide("显示正常");
@@ -118,8 +132,12 @@ internal sealed partial class Shell
             void Log(string s) => File.AppendAllText(Path.Combine(verify!, "trace.txt"), s + " ");
             async Task WaitForExit()
             {
-                for (int i = 0; i < 150 && pageExit != null; i++) await Task.Delay(20);
-                if (pageExit != null || stagedPage != null || pageHost.Children.Count != 1 ||
+                // With animations disabled there is no storyboard to wait on. The
+                // ScrollViewer template still needs a layout pass to attach its content.
+                bool Ready() => pageExit == null && pageHost.Children.Count == 1 &&
+                    pageHost.Children[0] is FrameworkElement { IsLoaded: true, ActualWidth: > 0 };
+                for (int i = 0; i < 200 && !Ready(); i++) await Task.Delay(20);
+                if (!Ready() || stagedPage != null ||
                     !pageHost.IsHitTestVisible || pageHost.Opacity != 1)
                     throw new InvalidOperationException("page exit did not finish");
             }

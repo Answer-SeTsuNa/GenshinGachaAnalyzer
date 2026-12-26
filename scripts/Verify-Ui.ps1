@@ -21,7 +21,10 @@ try {
     if ($CatalogOnlineOnly) { $start.Environment['MARIONETTE_VERIFY_CATALOG'] = '1' }
     $process = [Diagnostics.Process]::Start($start)
     if (!$process.WaitForExit(180000)) { $process.Kill($true); throw "WinUI UI 验证超时：$output" }
-    if ($process.ExitCode -ne 0 -or !(Test-Path (Join-Path $output 'ok.txt'))) { throw "WinUI UI 验证失败，退出码 $($process.ExitCode)：$output" }
+    if ($process.ExitCode -ne 0 -or !(Test-Path (Join-Path $output 'ok.txt'))) {
+        Get-ChildItem $output -Filter '*.txt' | ForEach-Object { Get-Content $_.FullName -Tail 12 }
+        throw "WinUI UI 验证失败，退出码 $($process.ExitCode)：$output"
+    }
     Get-Content (Join-Path $output 'ok.txt')
 } finally {
     if ($null -eq $oldVerify) { Remove-Item Env:MARIONETTE_VERIFY -ErrorAction SilentlyContinue } else { $env:MARIONETTE_VERIFY = $oldVerify }
