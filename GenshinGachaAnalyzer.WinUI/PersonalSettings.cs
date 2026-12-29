@@ -105,12 +105,12 @@ internal sealed partial class Shell
             ButtonOf("查看运行日志", () => Run(async () => await Popup("运行日志", Text(DiagnosticLog.ReadLatest(), 12, Ink, wrap: true)))),
             Note(DiagnosticLog.CurrentPath ?? Path.Combine(archive.Folder, "logs"))), 18);
 
-        var about = Card(Stack(8, H2("关于木偶祈愿分析"),
-            Text("WinUI 3 版 · 当前版本 " + typeof(Shell).Assembly.GetName().Version!.ToString(3), 16, Accent, true),
+        var about = Card(Stack(10, H2("关于木偶祈愿分析"),
+            UpdateControls(),
             Note("Windows / .NET 10 LTS。数据、设置与本机登录均保存在本机。"),
             Note("数据永久留存，使用 UIGF 自由迁移。不埋点，不建立在线账号体系，不支持国际服或云原神。")), 18);
 
-        return Scroll(Stack(14, H1("设置与关于"), Note("主题、UID 隐藏与游戏路径写入本机 settings.json；本页其余内容只读取本机数据。"),
+        return Scroll(Stack(14, H1("设置与关于"), Note("外观、隐私和更新偏好保存在本机。"),
             GridOf("1* 1*", 14, Stack(14, account, data, game), Stack(14, appearance, catalog, logs, about))));
     }
 }

@@ -11,20 +11,25 @@ if (!$output.StartsWith($artifactRoot + [IO.Path]::DirectorySeparatorChar, [Stri
 }
 $verificationId = if ($IsolatedRegistration) { 'GachaVerify.' + [guid]::NewGuid().ToString('N') } else { 'GenshinGachaAnalyzer' }
 if ($IsolatedRegistration -and $PreviousInstallerPath) { throw '隔离登记不支持使用正式旧安装包。' }
-$linkName = if ($IsolatedRegistration) { "$verificationId.lnk" } else { "木偶祈愿分析.lnk" }
-$linkPath = Join-Path $env:USERPROFILE "DeskBox\自制工具\$linkName"
+$installDirectory = Join-Path $output '中文 安装目录'
+$linkPath = if ($IsolatedRegistration) {
+    Join-Path $installDirectory "$verificationId.lnk"
+} else {
+    Join-Path $env:USERPROFILE 'DeskBox\自制工具\木偶祈愿分析.lnk'
+}
 if (Test-Path -LiteralPath $linkPath) { throw "已有启动入口，请使用 -IsolatedRegistration 隔离验证。" }
 $registryPath = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + $verificationId + '_is1'
 $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryView]::Registry64)
 $existing = $registry.OpenSubKey($registryPath)
 if ($existing) { $existing.Dispose(); $registry.Dispose(); throw '检测到已有正式安装，拒绝覆盖。请在干净测试用户或 CI 中运行安装验证。' }
 $setup = Join-Path $artifactRoot "GenshinGachaAnalyzer-Setup-v$version-winui-x64.exe"
-if (!(Test-Path -LiteralPath $setup)) { throw '请先运行 Package.ps1。' }
+if (!$IsolatedRegistration -and !(Test-Path -LiteralPath $setup)) { throw '请先运行 Package.ps1。' }
 [IO.Directory]::CreateDirectory($output) | Out-Null
 if ($IsolatedRegistration) {
     # 单独 AppId 与安装包，绝不覆盖作者已有安装/快捷方式/卸载登记。
     $compiler = & (Join-Path $PSScriptRoot 'Get-InnoSetup.ps1')
     $publish = Join-Path $artifactRoot "publish/v$version-winui-x64"
+    & (Join-Path $PSScriptRoot 'Build-Launcher.ps1') -PublishDirectory $publish
     & $compiler '/Qp' "/DAppVersion=$version" "/DProjectRoot=$verificationRoot" "/DPublishDir=$publish" "/DInstallerAppId=$verificationId" "/O$output" '/Fverification-setup' (Join-Path $PSScriptRoot 'installer/GenshinGachaAnalyzer.iss')
     if ($LASTEXITCODE -ne 0) { throw '隔离安装包构建失败。' }
     $setup = Join-Path $output 'verification-setup.exe'
@@ -36,7 +41,10 @@ if ($IsolatedRegistration) {
 $testIntegrity = if ($LowIntegrityDirectory) { '(OI)(CI)L' } else { '(OI)(CI)M' }
 & icacls.exe $output /setintegritylevel $testIntegrity | Out-Null
 if ($LASTEXITCODE -ne 0) { throw '无法准备正常完整性的隔离安装目录。' }
-$installDirectory = Join-Path $output '中文 安装目录'
+$launcher = Join-Path $installDirectory 'Launcher.exe'
+$statePath = Join-Path $installDirectory 'current.json'
+$versions = Join-Path $installDirectory 'versions'
+$appName = 'GenshinGachaAnalyzer.WinUI.exe'
 # 禁用程序组选择页后，Inno 会忽略 /GROUP 参数，测试包在编译时指定独立组名。
 $groupName = if ($IsolatedRegistration) { $verificationId } else { '木偶祈愿分析' }
 $groupDirectory = Join-Path ([Environment]::GetFolderPath('Programs')) $groupName
@@ -59,6 +67,19 @@ function Read-Registration {
     if (!$key) { throw '缺少 Windows 卸载登记。' }
     try { return @{ Version=$key.GetValue('DisplayVersion'); Location=$key.GetValue('InstallLocation') } }
     finally { $key.Dispose() }
+}
+function Read-InstallState {
+    $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+    if ($state.current -isnot [string] -or $state.current -cnotmatch '^\d+\.\d+\.\d+-[0-9a-f]{32}$' -or
+        $state.pending -isnot [bool]) { throw '版本指针格式无效。' }
+    # 回退测试会临时移动程序。只允许本次安装生成的真实子目录。
+    foreach ($dir in @($installDirectory, $versions, (Join-Path $versions $state.current))) {
+        $folder = Get-Item -LiteralPath $dir
+        if (!$folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw '版本目录不是普通文件夹，停止验证。'
+        }
+    }
+    return $state
 }
 # WScript.Shell 的快捷方式属性经过系统 ANSI 代码页；英文 CI 无法可靠读取中文路径。
 # 直接使用 IShellLinkW，验证安装器实际写入的 Unicode 目标与工作目录。
@@ -93,45 +114,107 @@ public static class InstallerShortcutReader {
     }
 }
 '@
+$runningApp = $null
 try {
     $firstSetup = if ($PreviousInstallerPath) { [IO.Path]::GetFullPath($PreviousInstallerPath) } else { $setup }
     Invoke-InstallerProcess $firstSetup @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=10', '/TASKS=', "/DIR=$installDirectory", "/GROUP=$groupName", "/LOG=$(Join-Path $output 'install.log')")
     $registration = Read-Registration
     if ([IO.Path]::GetFullPath($registration.Location).TrimEnd('\') -ne $installDirectory) { throw '安装目录登记不正确。' }
     $steps.Add('中文与空格路径安装通过；Windows 卸载入口已登记。')
+    if ($PreviousInstallerPath -and !(Test-Path -LiteralPath $statePath)) {
+        $oldSlot = 'legacy'
+        $oldDir = $installDirectory
+    } else {
+        $first = Read-InstallState
+        if (!$first.pending) { throw '首次安装没有等待启动确认。' }
+        $oldSlot = $first.current
+        $oldDir = Join-Path $versions $oldSlot
+        & (Join-Path $PSScriptRoot 'Verify-Startup.ps1') -ExecutablePath $launcher -OutputDirectory (Join-Path $output 'startup-first') -ShellLaunch -Guide
+        $healthy = Read-InstallState
+        if ($healthy.pending -or $healthy.current -ne $oldSlot) { throw '首次启动未确认新版本。' }
+    }
     $sentinel = Join-Path $installDirectory 'synthetic-user-data'
     [IO.Directory]::CreateDirectory($sentinel) | Out-Null
     [IO.File]::WriteAllText((Join-Path $sentinel 'gacha.db'), 'synthetic archive; not a real database')
     [IO.File]::WriteAllText((Join-Path $sentinel 'settings.json'), '{"synthetic":true}')
     $sentinelHashes = @(Get-ChildItem -LiteralPath $sentinel -File | Get-FileHash)
-    # 第二次不传 DIR/GROUP，验证固定 AppId 会复用原安装位置和开始菜单组。
-    Invoke-InstallerProcess $setup @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=10', '/TASKS=', "/LOG=$(Join-Path $output 'upgrade.log')")
+    if (!$PreviousInstallerPath) {
+        $switchTest = Join-Path $output 'handoff'
+        [IO.Directory]::CreateDirectory($switchTest) | Out-Null
+        $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $oldDir $appName))
+        $start.WorkingDirectory = $oldDir
+        $start.UseShellExecute = $false
+        $start.Environment['MARIONETTE_DISPLAY'] = '-3857,2984'
+        $start.Environment['MARIONETTE_VERIFY'] = $switchTest
+        $start.Environment['MARIONETTE_VERIFY_SWITCH'] = '1'
+        $runningApp = [Diagnostics.Process]::Start($start)
+        for ($i = 0; $i -lt 300 -and !$runningApp.HasExited -and !(Test-Path (Join-Path $switchTest 'busy.txt')); $i++) {
+            Start-Sleep -Milliseconds 100
+        }
+        if ($runningApp.HasExited -or !(Test-Path (Join-Path $switchTest 'busy.txt'))) { throw '旧版未进入模拟写入状态。' }
+    }
+    # 独占旧版 DLL 的写入和删除权限，复现更新时旧文件无法替换的情况。
+    $lockedFile = Join-Path $oldDir 'GenshinGachaAnalyzer.WinUI.dll'
+    if (!(Test-Path -LiteralPath $lockedFile)) { $lockedFile = Join-Path $oldDir $appName }
+    $oldHash = (Get-FileHash -LiteralPath $lockedFile).Hash
+    $lock = [IO.File]::Open($lockedFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        # 不传 DIR/GROUP，验证安装位置和开始菜单组沿用原设置。
+        Invoke-InstallerProcess $setup @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=10', '/TASKS=', "/LOG=$(Join-Path $output 'upgrade.log')")
+    } finally { $lock.Dispose() }
     $registration = Read-Registration
-    if ($registration.Version -ne $version -or [IO.Path]::GetFullPath($registration.Location).TrimEnd('\') -ne $installDirectory) { throw '覆盖升级后版本或位置不正确。' }
+    if ($registration.Version -ne $version -or [IO.Path]::GetFullPath($registration.Location).TrimEnd('\') -ne $installDirectory) { throw '升级后版本或位置不正确。' }
+    $next = Read-InstallState
+    if (!$next.current.StartsWith("$version-") -or $next.current -eq $oldSlot -or $next.previous -ne $oldSlot -or !$next.pending) {
+        throw '升级未切换到全新的目录，或未保留原版本用于回退。'
+    }
+    if ((Get-FileHash -LiteralPath $lockedFile).Hash -ne $oldHash) { throw '升级改动了旧版文件。' }
+    $newDir = Join-Path $versions $next.current
+    $newExe = Join-Path $newDir $appName
     foreach ($hash in $sentinelHashes) { if ((Get-FileHash -LiteralPath $hash.Path).Hash -ne $hash.Hash) { throw '升级修改了用户文件。' } }
-    $steps.Add('覆盖升级复用安装位置，版本正确，合成用户文件完整。')
+    $steps.Add('旧文件占用时安装到独立版本目录，保留旧版本和合成用户文件。')
     $publish = Join-Path $artifactRoot "publish/v$version-winui-x64"
     $fileCount = 0
     foreach ($file in Get-ChildItem -LiteralPath $publish -Recurse -File) {
         if ($file.Extension -eq '.pdb') { continue }
         $relative = [IO.Path]::GetRelativePath($publish, $file.FullName)
-        $installed = Join-Path $installDirectory $relative
+        $installed = Join-Path $newDir $relative
         if (!(Test-Path -LiteralPath $installed) -or (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "安装文件缺失或摘要不一致：$relative" }
         $fileCount++
     }
     $steps.Add("$fileCount 个运行文件、资源与许可证逐项 SHA256 校验通过。")
     if (Test-Path -LiteralPath (Join-Path $groupDirectory "木偶祈愿分析.lnk")) { throw "开始菜单不应出现重复的启动入口。" }
-    if (!(Test-Path -LiteralPath $linkPath)) { throw "缺少自制工具快捷方式：$linkPath" }
+    if (!(Test-Path -LiteralPath $linkPath)) { throw "缺少启动快捷方式：$linkPath" }
     $link = [InstallerShortcutReader]::Read($linkPath)
-    $exe = Join-Path $installDirectory 'GenshinGachaAnalyzer.WinUI.exe'
-    if ($link[0] -ne $exe -or $link[1] -ne $installDirectory) { throw "自制工具快捷方式指向错误。目标：$($link[0])；工作目录：$($link[1])；预期：$exe" }
+    if ($link[0] -ne $launcher -or $link[1] -ne $installDirectory) { throw "启动快捷方式指向错误。目标：$($link[0])；工作目录：$($link[1])；预期：$launcher" }
     if (!(Test-Path -LiteralPath (Join-Path $groupDirectory '卸载 木偶祈愿分析.lnk'))) { throw '缺少卸载快捷方式。' }
-    $steps.Add('自制工具启动入口和开始菜单卸载入口正确。')
-    & (Join-Path $PSScriptRoot 'Verify-Startup.ps1') -ExecutablePath $exe -OutputDirectory (Join-Path $output 'startup') -ShellLaunch -Guide
-    & (Join-Path $PSScriptRoot 'Verify-Ui.ps1') -ExecutablePath $exe -OutputDirectory (Join-Path $output 'ui')
+    $steps.Add('启动快捷方式和开始菜单卸载入口正确。')
+    if ($runningApp -and $runningApp.HasExited) { throw '安装时意外退出正在写入的旧版。' }
+    & (Join-Path $PSScriptRoot 'Verify-Startup.ps1') -ExecutablePath $launcher -OutputDirectory (Join-Path $output 'startup') -ShellLaunch -Guide
+    if ($runningApp) {
+        if (!$runningApp.HasExited -or $runningApp.ExitCode -ne 0 -or !(Test-Path (Join-Path $switchTest 'finished.txt'))) {
+            throw '旧版未在完成模拟写入后正常交接。'
+        }
+        $steps.Add('旧版在安装时保持运行，收到切换请求后等待模拟写入完成，再正常退出。')
+    }
+    $healthy = Read-InstallState
+    if ($healthy.pending -or $healthy.current -ne $next.current -or $healthy.previous -ne $oldSlot) { throw '升级后启动确认或回退指针不正确。' }
+    & (Join-Path $PSScriptRoot 'Verify-Ui.ps1') -ExecutablePath $launcher -OutputDirectory (Join-Path $output 'ui')
     $steps.Add('已安装应用启动与合成档案 UI 验证通过，未读取真实 AppData 数据库。')
+    if ($oldSlot -ne 'legacy') {
+        $held = "$newExe.held"
+        [IO.File]::Move($newExe, $held)
+        try {
+            & (Join-Path $PSScriptRoot 'Verify-Startup.ps1') -ExecutablePath $launcher -OutputDirectory (Join-Path $output 'rollback') -ShellLaunch -Guide
+            $reverted = Read-InstallState
+            if ($reverted.current -ne $oldSlot -or $reverted.pending) { throw '主程序缺失时未回退到上个已验证版本。' }
+        } finally { [IO.File]::Move($held, $newExe) }
+        $steps.Add('新版主程序不可用时自动回退，上一版首次引导验证通过。')
+    }
     Invoke-InstallerProcess $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$(Join-Path $output 'uninstall.log')")
-    if (Test-Path -LiteralPath $exe) { throw '卸载后仍存在应用入口。' }
+    foreach ($path in @($launcher, $statePath, $newExe, $lockedFile)) {
+        if (Test-Path -LiteralPath $path) { throw "卸载后残留安装文件：$path" }
+    }
     $remainingKey = $registry.OpenSubKey($registryPath)
     if ($remainingKey) { $remainingKey.Dispose(); throw '卸载登记未移除。' }
     if (Test-Path -LiteralPath $linkPath) { throw "卸载后仍存在启动快捷方式。" }
@@ -141,6 +224,13 @@ try {
     $steps | Set-Content -LiteralPath (Join-Path $output 'installer-verification.txt') -Encoding utf8
     $steps | Write-Output
 } finally {
+    if ($runningApp) {
+        if (!$runningApp.HasExited) {
+            [void]$runningApp.CloseMainWindow()
+            if (!$runningApp.WaitForExit(5000)) { $runningApp.Kill($true); $runningApp.WaitForExit() }
+        }
+        $runningApp.Dispose()
+    }
     # 失败时也仅卸载此次隔离安装，不枚举或删除作者的数据目录。
     # Inno 的卸载器自删除有短暂延迟；以登记判断是否仍需卸载，不能只看 EXE。
     $cleanupKey = $registry.OpenSubKey($registryPath)

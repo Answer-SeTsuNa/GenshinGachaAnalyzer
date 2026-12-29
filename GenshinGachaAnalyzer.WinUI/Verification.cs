@@ -39,6 +39,19 @@ internal sealed partial class Shell
         try
         {
             if (!newProfile || guideStep != 0) throw new InvalidOperationException("first run");
+            if (Environment.GetEnvironmentVariable("MARIONETTE_VERIFY_SWITCH") == "1")
+            {
+                // Simulate a transaction in progress during an in-place upgrade.
+                Run(async () =>
+                {
+                    File.WriteAllText(Path.Combine(verify!, "busy.txt"), "ready");
+                    for (int i = 0; i < 1200 && !switchRequested; i++) await Task.Delay(100);
+                    if (!switchRequested) throw new InvalidOperationException("missing update handoff");
+                    await Task.Delay(600);
+                    File.WriteAllText(Path.Combine(verify!, "finished.txt"), "finished before exit");
+                });
+                return;
+            }
             async Task ClickGuide(string label)
             {
                 for (int attempt = 0; attempt < 150; attempt++)
@@ -146,6 +159,73 @@ internal sealed partial class Shell
                 await WaitForExit();
                 for (int i = 0; i < 100 && pageEntrance != null; i++) await Task.Delay(20);
                 if (pageEntrance != null) throw new InvalidOperationException("page entrance did not finish");
+            }
+            async Task CheckModals()
+            {
+                Button ActionNamed(string name) => Find<Button>(activeModal!).Single(b =>
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == name);
+                async Task Snapshot(string name)
+                {
+                    await Task.Delay(350);
+                    var card = (Border)activeModal!.Children[0];
+                    if (!card.IsLoaded || card.ActualWidth < 280 || card.ActualHeight > root.ActualHeight ||
+                        card.ActualWidth > root.ActualWidth) throw new InvalidOperationException("modal bounds");
+                    await Capture("modal-" + name, card, 30);
+                }
+                var original = (theme, dark);
+                Appearance(0, true);
+                using var cancellation = new CancellationTokenSource();
+                var qr = ShowLoginCode(cancellation.Cancel, out var display, out var scanned);
+                display(await ImageFor("PREVIEW-QR-SELFTEST"));
+                await Snapshot("qr");
+                scanned();
+                await ClickButton(ActionNamed("关闭"));
+                if (!qr.Result.IsCompleted || !cancellation.IsCancellationRequested)
+                    throw new InvalidOperationException("QR cancellation");
+                var select = ChooseLoginRole([new("100000001", "cn_gf01", "", ""), new("100000002", "cn_gf01", "", "")]);
+                await Snapshot("role");
+                Find<ComboBox>(activeModal!).Single().SelectedIndex = 1;
+                Find<CheckBox>(activeModal!).Single().IsChecked = false;
+                await ClickButton(ActionNamed("确认并同步"));
+                if (!select.IsCompleted || await select is not { Role.Uid: "100000002", Remember: false })
+                    throw new InvalidOperationException("login selection");
+                int stops = 0;
+                var progress = ShowSyncProgress("增量同步", () => stops++, out var report);
+                report(new("角色祈愿", 2, 60, 12));
+                await Snapshot("progress");
+                Draw();
+                await ClickButton(ActionNamed("停止同步"));
+                progress.Close();
+                if (!progress.Result.IsCompleted || stops != 1 || activeModal != null || redrawAfterModal)
+                    throw new InvalidOperationException("modal stop or deferred redraw");
+                var done = ShowSyncResult("增量同步", new(60, 0, 60, [], null));
+                await Snapshot("unchanged");
+                await Capture("modal-context", root, 30);
+                await ClickButton(ActionNamed("完成"));
+                if (!done.Result.IsCompleted || stops != 1) throw new InvalidOperationException("modal dismiss");
+                Url();
+                await Snapshot("link");
+                var submit = ActionNamed("获取");
+                if (submit.IsEnabled) throw new InvalidOperationException("empty link");
+                Find<TextBox>(activeModal!).Single().Text = "invalid";
+                await Task.Delay(80);
+                if (!submit.IsEnabled) throw new InvalidOperationException("link input");
+                await ClickButton(submit);
+                await Snapshot("error");
+                await ClickButton(ActionNamed("知道了"));
+                if (busy || activeModal != null) throw new InvalidOperationException("modal error recovery");
+                Appearance(4, false);
+                var conflict = ShowSyncResult("全量核对", new(60, 12, 47, ["1"], null));
+                await Snapshot("conflict");
+                conflict.Close();
+                Appearance(original.theme, original.dark);
+            }
+            await CheckModals();
+            if (Environment.GetEnvironmentVariable("MARIONETTE_VERIFY_MODALS") == "1")
+            {
+                File.WriteAllText(Path.Combine(verify!, "ok.txt"), "Modal tests passed.");
+                Close();
+                return;
             }
             for (int i = 0; i < pages.Length; i++)
             {
@@ -331,6 +411,23 @@ internal sealed partial class Shell
                         !Find<TextBlock>(last).Any(t => t.Text == rows[^1].Item.Name))
                         throw new InvalidOperationException("calendar last item");
                 }
+                if (i == 8)
+                {
+                    var automatic = Find<ToggleSwitch>(pageHost).Single(x =>
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(x) == "启动时检查更新");
+                    if (automatic.IsOn) throw new InvalidOperationException("update check must be opt-in");
+                    automatic.IsOn = true;
+                    if (!settingsService.Load().CheckForUpdatesAtStartup) throw new InvalidOperationException("update preference");
+                    automatic.IsOn = false;
+                    var check = Find<Button>(pageHost).Single(x =>
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(x) == "检查更新");
+                    check.StartBringIntoView();
+                    await Capture("updates", delay: 500);
+                    await ClickButton(check);
+                    await ClickButton(Find<Button>(activeModal!).Single(b => b.Content as string == "知道了"));
+                    if (busy || activeModal != null || settingsService.Load().CheckForUpdatesAtStartup)
+                        throw new InvalidOperationException("manual update check");
+                }
                 Log("done");
             }
             // Trigger normal navigation and a burst of clicks through the actual sidebar.
@@ -499,6 +596,16 @@ internal sealed partial class Shell
             if ((await ui.PreflightAsync(path)).Records.Count != write.Added) throw new InvalidOperationException("export");
             archive.Select(uids[0]); Navigate(0); await WaitForEntrance(); await Capture("import", delay: 180);
             if (archive.Uid != uids[0] || archive.Rows.Count != data.Counts.Where(c => c.Uid == uids[0]).Sum(c => c.Count)) throw new InvalidOperationException("account select");
+
+            Clear();
+            await Task.Delay(350);
+            var clearButton = Find<Button>(activeModal!).Single(b => b.Content as string == "备份并清空");
+            if (clearButton.IsEnabled) throw new InvalidOperationException("missing UID confirmation");
+            Find<TextBox>(activeModal!).Single().Text = uids[0];
+            await Task.Delay(100);
+            if (!clearButton.IsEnabled) throw new InvalidOperationException("full UID confirmation");
+            await ClickButton(Find<Button>(activeModal!).Single(b => b.Content as string == "取消"));
+            if (busy || activeModal != null || archive.Uid != uids[0]) throw new InvalidOperationException("clear cancelled");
 
             static async Task ClickButton(Button button, int delay = 200)
             {

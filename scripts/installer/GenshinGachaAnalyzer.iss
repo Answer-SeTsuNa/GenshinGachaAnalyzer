@@ -4,16 +4,22 @@
 #endif
 #define AppName "木偶祈愿分析"
 #define AppExe "GenshinGachaAnalyzer.WinUI.exe"
+#define Bootstrap ProjectRoot + "\artifacts\bootstrap"
+#define LauncherHash GetSHA256OfFile(Bootstrap + "\Launcher.exe")
+#define ManifestHash GetSHA256OfFile(Bootstrap + "\files.sha256")
 #ifndef InstallerAppId
   #define InstallerAppId "GenshinGachaAnalyzer"
   #define CleanupLegacyShortcuts
   #define LinkName AppName
+  #define LinkFolder "{%USERPROFILE}\DeskBox\自制工具"
 #else
   #define LinkName InstallerAppId
+  #define LinkFolder "{app}"
 #endif
 
 [Setup]
 AppId={#InstallerAppId}
+SetupMutex={#InstallerAppId}.Setup
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=木偶
@@ -31,7 +37,7 @@ MinVersion=10.0.19041
 OutputDir={#ProjectRoot}\artifacts
 OutputBaseFilename=GenshinGachaAnalyzer-Setup-v{#AppVersion}-winui-x64
 SetupIconFile=Assets\Setup.ico
-UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayIcon={app}\Launcher.exe
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=木偶
 VersionInfoDescription={#AppName} 安装程序
@@ -44,7 +50,8 @@ DisableWelcomePage=no
 WizardImageFile={#ProjectRoot}\scripts\installer\Assets\WizardPortrait.bmp
 WizardImageStretch=yes
 WizardSmallImageFile={#ProjectRoot}\GenshinGachaAnalyzer.WinUI\Resources\App.rounded.png
-CloseApplications=yes
+; 旧版可继续工作，交接由 Launcher 在用户启动新版本时完成。
+CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
 
@@ -52,14 +59,20 @@ SetupLogging=yes
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Files]
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.db,*.db-wal,*.db-shm,*.log,*.partial,unins*.exe,unins*.dat,unins*.msg"
+Source: "{#PublishDir}\*"; DestDir: "{app}\versions\{code:InstallSlot}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.db,*.db-wal,*.db-shm,*.log,*.partial,unins*.exe,unins*.dat,unins*.msg"
+Source: "{#Bootstrap}\Launcher.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: UpdateLauncher
+Source: "{#Bootstrap}\files.sha256"; DestDir: "{app}\versions\{code:InstallSlot}"; Flags: ignoreversion; AfterInstall: CheckPayload
 
 [Icons]
-Name: "{%USERPROFILE}\DeskBox\自制工具\{#LinkName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{#LinkFolder}\{#LinkName}"; Filename: "{app}\Launcher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Launcher.exe"
 Name: "{group}\卸载 {#AppName}"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "启动 {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Launcher.exe"; Description: "启动 {#AppName}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+Type: files; Name: "{app}\current.json"
+Type: dirifempty; Name: "{app}\versions"
 
 [LangOptions]
 DialogFontName=Microsoft YaHei UI
@@ -75,6 +88,48 @@ FinishedHeadingLabel=安装完成
 FinishedLabel=现在可以打开木偶祈愿分析了。%n%n下次启动时，请在个人文件夹的 DeskBox\自制工具 中找到「木偶祈愿分析」。
 
 [Code]
+var
+  Slot: String;
+
+function InitializeSetup: Boolean;
+begin
+  { 每次解包有独立的临时目录，同版本修复也分配新的目录。 }
+  Slot := '{#AppVersion}-' + Copy(Lowercase(GetSHA256OfString(ExpandConstant('{tmp}') + IntToStr(Random(1000000000)))), 1, 32);
+  Result := True;
+end;
+
+function InstallSlot(Param: String): String;
+begin
+  Result := Slot;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Folder, Probe: String;
+begin
+  Result := '';
+  Folder := ExpandConstant('{app}\');
+  if DirExists(Folder + 'versions\' + Slot) then
+    Result := '新版目录已存在。请重新打开安装包以分配新目录。'
+  else if (FileExists(Folder + 'Launcher.exe') or FileExists(Folder + 'current.json')) and
+    not (DirExists(Folder + 'versions') and FileExists(Folder + 'unins000.exe')) then
+    Result := '这个文件夹已经有其他程序的启动文件。请为木偶选择独立的安装目录。'
+  else if DirExists(Folder) then
+  begin
+    Probe := Folder + 'muou-' + Slot + '.tmp';
+    if FileExists(Probe) or not SaveStringToFile(Probe, 'test', False) or not DeleteFile(Probe) then
+      Result := '无法在这个目录创建或删除文件。请返回上一步，选择当前用户可写的文件夹。';
+  end;
+end;
+
+function UpdateLauncher: Boolean;
+var
+  Entry: String;
+begin
+  Entry := ExpandConstant('{app}\Launcher.exe');
+  Result := not FileExists(Entry) or (CompareText(GetSHA256OfFile(Entry), '{#LauncherHash}') <> 0);
+end;
+
 procedure InitializeWizard;
 var
   X, W, H: Integer;
@@ -135,6 +190,28 @@ begin
     RaiseException('设置程序运行标记失败（' + IntToStr(ResultCode) + '），请选择当前用户可写的安装目录。');
 end;
 
+procedure RunLauncher(Operation: String);
+var
+  Status: Integer;
+begin
+  if not Exec(ExpandConstant('{app}\Launcher.exe'), Operation + ' ' + Slot, ExpandConstant('{app}'),
+    SW_HIDE, ewWaitUntilTerminated, Status) or (Status <> 0) then
+    RaiseException('未能验证或切换到新版，原有档案已保留。请检查安装目录的写入权限，再重新安装。');
+end;
+
+procedure CheckPayload;
+var
+  Folder: String;
+begin
+  Folder := ExpandConstant('{app}\versions\') + Slot + '\';
+  if UpdateLauncher or (CompareText(GetSHA256OfFile(Folder + 'files.sha256'), '{#ManifestHash}') <> 0) then
+    RaiseException('启动器或安装清单校验失败，已停止安装。');
+  NormalizeEntryIntegrity(ExpandConstant('{app}\Launcher.exe'));
+  NormalizeEntryIntegrity(Folder + '{#AppExe}');
+  WizardForm.StatusLabel.Caption := '正在校验新版文件…';
+  RunLauncher('--check');
+end;
+
 #ifdef CleanupLegacyShortcuts
 { 只在新入口就绪后清理指向当前安装目录的旧快捷方式。 }
 procedure MigrateShortcuts;
@@ -148,7 +225,7 @@ begin
     Shell := CreateOleObject('WScript.Shell');
     Entry := ExpandConstant('{%USERPROFILE}\DeskBox\自制工具\{#LinkName}.lnk');
     if not FileExists(Entry) then Exit;
-    if CompareText(Shell.CreateShortcut(Entry).TargetPath, ExpandConstant('{app}\{#AppExe}')) <> 0 then Exit;
+    if CompareText(Shell.CreateShortcut(Entry).TargetPath, ExpandConstant('{app}\Launcher.exe')) <> 0 then Exit;
     OldLinks[0] := ExpandConstant('{group}\{#AppName}.lnk');
     OldLinks[1] := ExpandConstant('{userdesktop}\{#AppName}.lnk');
     OldLinks[2] := ExpandConstant('{group}\木偶原神抽卡分析工具.lnk');
@@ -173,8 +250,8 @@ begin
   if CurStep = ssPostInstall then
   begin
     { 自定义目录可能继承 Low 标签。只修正安装器维护的入口，保持 asInvoker。 }
-    NormalizeEntryIntegrity(ExpandConstant('{app}\{#AppExe}'));
     NormalizeEntryIntegrity(ExpandConstant('{uninstallexe}'));
+    RunLauncher('--activate');
 #ifdef CleanupLegacyShortcuts
     MigrateShortcuts;
 #endif

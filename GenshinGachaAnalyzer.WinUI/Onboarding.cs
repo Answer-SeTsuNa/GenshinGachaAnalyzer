@@ -268,7 +268,7 @@ internal sealed partial class Shell
             Draw();
         }
         catch (Exception e) { await Dialog("无法选择目录", e is UserFacingException ? e.Message : ErrorMessages.Readable(e)); }
-        finally { choosingFolder = false; }
+        finally { choosingFolder = false; FinishVersionSwitch(); }
     }
 
     FrameworkElement GuidePrivacy()

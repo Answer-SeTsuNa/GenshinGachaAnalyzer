@@ -10,6 +10,12 @@ $shortcut = Join-Path $env:USERPROFILE 'DeskBox\自制工具\木偶祈愿分析.
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($shortcut)
 $previous = $link.TargetPath
+$registration = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GenshinGachaAnalyzer_is1' -ErrorAction SilentlyContinue
+if ($registration.InstallLocation -and $previous -and
+    $previous -in @((Join-Path $registration.InstallLocation 'Launcher.exe'), (Join-Path $registration.InstallLocation 'GenshinGachaAnalyzer.WinUI.exe'))) {
+    Write-Output '已保留安装版的启动入口。运行本轮安装包以更新本机安装。'
+    return
+}
 if ($previous -and [IO.Path]::GetRelativePath($publish, $previous) -notmatch '^(latest|v\d+\.\d+\.\d+)-winui-x64\\GenshinGachaAnalyzer\.WinUI\.exe$') {
     throw '现有快捷方式指向其他项目，未改动。'
 }

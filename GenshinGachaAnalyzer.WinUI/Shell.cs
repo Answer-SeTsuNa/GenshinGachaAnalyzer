@@ -101,7 +101,50 @@ internal sealed partial class Shell : Window
             if (redraw && guideStep < 0 && profileError == null) Draw();
         };
         if (verify != null) root.Loaded += Verify;
-        else root.Loaded += (_, _) => { if (guideStep < 0 && profileError == null) CheckCatalog(); };
+        else root.Loaded += (_, _) =>
+        {
+            if (guideStep < 0 && profileError == null) CheckCatalog();
+            CheckUpdatesOnStartup();
+        };
+        ConfigureVersionSwitch();
+    }
+
+    bool switchRequested;
+    void ConfigureVersionSwitch()
+    {
+        // The installed app can also be started directly. Only the launcher in
+        // this installation asks its own process to relinquish the archive.
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        if (folder.Parent?.Name != "versions" || folder.Parent.Parent is not { } home ||
+            !File.Exists(Path.Combine(home.FullName, "Launcher.exe"))) return;
+        var request = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Muou.Switch." + Environment.ProcessId);
+        var queue = DispatcherQueue;
+        var wait = ThreadPool.RegisterWaitForSingleObject(request, (_, _) =>
+            queue.TryEnqueue(() => { switchRequested = true; FinishVersionSwitch(); }), null, Timeout.Infinite, true);
+        Closed += (_, _) => { wait.Unregister(null); request.Dispose(); };
+        var signal = Environment.GetEnvironmentVariable("MARIONETTE_READY");
+        Environment.SetEnvironmentVariable("MARIONETTE_READY", null);
+        bool restored = Environment.GetEnvironmentVariable("MARIONETTE_RESTORED") == "1";
+        Environment.SetEnvironmentVariable("MARIONETTE_RESTORED", null);
+        root.Loaded += OnWindowReady;
+        void OnWindowReady(object sender, RoutedEventArgs args)
+        {
+            root.Loaded -= OnWindowReady;
+            if (signal != null && signal.StartsWith(@"Local\Muou.Ready.", StringComparison.Ordinal)
+                && EventWaitHandle.TryOpenExisting(signal, out var ready))
+            {
+                using (ready) ready.Set();
+            }
+            if (restored && verify == null)
+                Run(() => Dialog("已恢复上一版", "新版未能启动，已回到上次可用的版本。你可以继续使用，稍后重新安装更新。"));
+        }
+    }
+
+    void FinishVersionSwitch()
+    {
+        if (!switchRequested || busy || activeModal != null || choosingFolder) return;
+        switchRequested = false;
+        DispatcherQueue.TryEnqueue(() => Close());
     }
     void OpenProfile(string folder)
     {

@@ -8,27 +8,36 @@ internal sealed partial class Shell
     nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
     async Task<bool> Dialog(string title, string message, string? ok = null)
     {
-        var dlg = new ContentDialog
+        string glyph = title switch
         {
-            Title = title,
-            Content = message,
-            CloseButtonText = ok == null ? "知道了" : "取消",
-            XamlRoot = root.XamlRoot,
-            RequestedTheme = root.RequestedTheme
+            "操作未完成" or "无法打开档案" or "无法保存设置" or "无法选择目录" => "\uE7BA",
+            "备份完成" or "导出完成" or "导入完成" or "已清空账号" or "卡池资料已更新" => "\uE73E",
+            _ => "\uE946"
         };
-        if (ok != null) dlg.PrimaryButtonText = ok;
-        return await dlg.ShowAsync() == ContentDialogResult.Primary;
+        var body = Text(message, 14, Ink, wrap: true);
+        body.IsTextSelectionEnabled = true;
+        body.LineHeight = 23;
+        var modal = ShowModal(title, body, ok, ok == null ? "知道了" : "取消", glyph: glyph);
+        return await modal.Result == ModalResult.Primary || ok == null;
     }
+    ProgressRing? busyIndicator;
     async void Run(Func<Task> task)
     {
-        if (busy) return;
+        if (busy || activeModal != null || switchRequested) return;
         busy = true;
         var ring = new ProgressRing { Width = 26, Height = 26, IsActive = true, HorizontalAlignment = H.Center, VerticalAlignment = Top, Margin = new(0, 8, 0, 0) };
+        busyIndicator = ring;
         root.Children.Add(ring);
         try { await task(); }
         catch (UserFacingException e) { await Dialog("操作未完成", e.Message); }
         catch (Exception e) { await Dialog("操作未完成", ErrorMessages.Readable(e)); }
-        finally { busy = false; if (ring.Parent == root) root.Children.Remove(ring); }
+        finally
+        {
+            busy = false;
+            busyIndicator = null;
+            if (ring.Parent == root) root.Children.Remove(ring);
+            FinishVersionSwitch();
+        }
     }
     void Import() => Run(async () =>
     {

@@ -34,7 +34,7 @@
 
 启动、打开历史或复刻日历时，应用会检查公开卡池资料。通常间隔 6 小时，排期过期或当期缺图时会提前补查。设置中也可手动更新。排期来自米哈游官方祈愿接口和 Snap.Metadata，物品资料和图片来自官方养成计算器、活动公告及官方资源地址。公告请求使用固定占位参数 `uid=1`。上述请求不携带玩家 UID、Cookie 或登录凭据。
 
-桌面版主动检查应用版本时连接 GitHub；商店版由 Microsoft Store 管理应用更新。用户主动点击公益加速下载时，系统浏览器访问 GH-Proxy（gh-proxy.org）或 ghproxy.net，代理仅取得公开的 GitHub 安装包或便携包下载地址，不附带 UID、登录凭据、祈愿档案或本地日志。打开外部链接时使用相应系统应用。网络服务会因正常连接获知 IP 地址和必要的 HTTP 请求信息，其自身的数据处理遵循相应服务政策：
+桌面版点击「检查更新」或开启「启动时检查更新」后查询 GitHub 正式版。自动检查默认关闭，开启后每天最多一次。用户确认后才会通过 GitHub 下载安装包。检查和下载不会附带游戏账号、登录凭据或档案。商店版由 Microsoft Store 管理应用更新。用户主动点击公益加速下载时，系统浏览器访问 GH-Proxy（gh-proxy.org）或 ghproxy.net，代理仅取得公开的 GitHub 安装包或便携包下载地址，不附带 UID、登录凭据、祈愿档案或本地日志。打开外部链接时使用相应系统应用。网络服务会因正常连接获知 IP 地址和必要的 HTTP 请求信息，其自身的数据处理遵循相应服务政策：
 
 - [GitHub 隐私声明](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)
 - [Microsoft 隐私声明](https://privacy.microsoft.com/privacystatement)

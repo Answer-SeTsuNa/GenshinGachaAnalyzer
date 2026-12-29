@@ -5,8 +5,8 @@ internal sealed partial class Shell
     bool footprints,raw;
     WishCatalogService Catalog=>archive.Catalog;
     async Task Popup(string title,UIElement content){
-        var dlg=new ContentDialog{Title=title,Content=content,XamlRoot=root.XamlRoot,RequestedTheme=root.RequestedTheme,CloseButtonText="关闭"};
-        dlg.Resources["ContentDialogMaxWidth"]=920d;await dlg.ShowAsync();
+        var modal=ShowModal(title,content,closeText:"关闭",glyph:"\uE81C",width:920);
+        await modal.Result;
     }
     UIElement RecordTable(IEnumerable<GachaRecord> source){
         var items=source.OrderByDescending(r=>r.Time).ThenByDescending(r=>r.Id.Length).ThenByDescending(r=>r.Id).ToArray();

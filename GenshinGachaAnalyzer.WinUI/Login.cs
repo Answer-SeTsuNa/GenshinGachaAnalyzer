@@ -28,37 +28,59 @@ internal sealed partial class Shell
         await bitmap.SetSourceAsync(stream);
         return bitmap;
     }
+    ModalHandle ShowLoginCode(Action cancel, out Action<BitmapImage> display, out Action scanned)
+    {
+        var status = Centered("正在获取二维码…", 14, Ink);
+        var frame = Box(new ProgressRing { IsActive = true, Foreground = Paint(Accent) }, Raised, 12);
+        frame.Width = frame.Height = 212;
+        frame.HorizontalAlignment = H.Center;
+        display = image =>
+        {
+            frame.Background = Paint("FFFFFF");
+            frame.Child = new Image { Source = image };
+            status.Text = "请用米游社 App 扫码并确认登录";
+        };
+        scanned = () => status.Text = "扫码成功，请在手机上确认登录";
+        return ShowModal("登录米游社", Stack(14, frame, status), hint: "请勿将二维码分享给他人",
+            glyph: "\uE721", width: 400, onCancel: cancel);
+    }
     async Task<MiyousheSession?> Scan()
     {
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
         var token = cancel.Token;
-        var code = await login.CreateQrAsync(token);
-        var status = Text("请用米游社 App 扫码并确认登录", 14, Sub);
-        var dialog = new ContentDialog
-        {
-            Title = "登录米游社",
-            Content = Stack(14, new Image { Width = 220, Height = 220, Source = await ImageFor(code.Url) }, status),
-            CloseButtonText = "取消",
-            XamlRoot = root.XamlRoot,
-            RequestedTheme = root.RequestedTheme
-        };
-        dialog.Closed += (_, _) => cancel.Cancel();
-        var pending = dialog.ShowAsync().AsTask();
+        var dialog = ShowLoginCode(cancel.Cancel, out var display, out var scanned);
         try
         {
-            while (!token.IsCancellationRequested)
+            var code = await login.CreateQrAsync(token);
+            var image = await ImageFor(code.Url);
+            token.ThrowIfCancellationRequested();
+            display(image);
+            while (true)
             {
                 await Task.Delay(2000, token);
                 var next = await login.PollQrAsync(code, token);
                 token.ThrowIfCancellationRequested();
                 if (next.Session != null) return next.Session;
                 if (next.Status == "Expired") break;
-                if (next.Status == "Scanned") status.Text = "扫码成功，请在手机上确认登录";
+                if (next.Status == "Scanned") scanned();
             }
         }
-        catch (OperationCanceledException) when (pending.IsCompleted) { return null; }
-        finally { if (!pending.IsCompleted) dialog.Hide(); await pending; }
+        catch (OperationCanceledException) when (dialog.Result.IsCompleted) { return null; }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
+        finally { dialog.Close(); }
         throw new UserFacingException("二维码已过期，请重新扫码。");
+    }
+    async Task<(MiyousheGameRole Role, bool Remember)?> ChooseLoginRole(IReadOnlyList<MiyousheGameRole> roles)
+    {
+        int index = 0;
+        var picker = Choose(roles.Select(r => $"UID {r.Uid}").ToArray(), 0, n => index = n);
+        var remember = new CheckBox { Content = "在这台电脑上记住登录", IsChecked = true };
+        var dlg = ShowModal("选择要同步的 UID", Stack(10, picker, remember,
+            Text("登录凭据仅在本机加密保存，只用于访问米哈游官方接口。取消勾选后，登录仅本次有效，并会移除这个 UID 之前保存的凭据。", 13, Sub, wrap: true)),
+            "确认并同步", glyph: "\uE77B", initialFocus: picker);
+        if (await dlg.Result != ModalResult.Primary) return null;
+        return (roles[index], remember.IsChecked == true);
     }
     void Login() => Run(async () =>
     {
@@ -66,24 +88,12 @@ internal sealed partial class Shell
         if (session == null) return;
         var roles = await login.GetRolesAsync(session, default);
         if (roles.Count == 0) throw new UserFacingException("未找到绑定的原神国服角色。");
-        int index = 0;
-        var picker = Choose(roles.Select(r => r.Display).ToArray(), 0, n => index = n);
-        var remember = new CheckBox { Content = "在这台电脑上记住登录", IsChecked = true };
-        var dlg = new ContentDialog
-        {
-            Title = "选择要同步的 UID",
-            XamlRoot = root.XamlRoot,
-            RequestedTheme = root.RequestedTheme,
-            PrimaryButtonText = "确认并同步",
-            CloseButtonText = "取消",
-            Content = Stack(8, picker, remember, Text("登录凭据仅在本机加密保存，只用于请求米哈游官方接口，不会写入档案、设置或日志。取消勾选时只保留本次运行有效，并移除该 UID 以前保存的登录。", 13, Sub, wrap: true))
-        };
-        if (await dlg.ShowAsync() != ContentDialogResult.Primary) return;
-        var role = roles[index];
+        if (await ChooseLoginRole(roles) is not { } selection) return;
+        var (role, remember) = selection;
         await Task.Run(archive.Db.CreateBackup);
         archive.Db.Insert([], [new AccountSeed(role.Uid, "zh-cn")]);
         TryNoteSync(role.Uid, "米游社", "已确认角色", false, role);
-        grants.Accept(new(session, role, remember.IsChecked == true));
+        grants.Accept(new(session, role, remember));
         archive.Select(role.Uid); Draw();
         await RefreshAccount(role.Uid, backedUp: true);
     });
@@ -176,23 +186,67 @@ internal sealed partial class Shell
         Draw();
         await Dialog("卡池资料已更新", archive.Catalog.CoverageText);
     });
+    Border SyncCounters(params (string Label, TextBlock Value)[] items)
+    {
+        var grid = Equal(0, items.Select(item => Stack(3, item.Value, Centered(item.Label, 12, Sub))).ToArray());
+        return Box(grid, Raised, 12, 14);
+    }
+
+    ModalHandle ShowSyncProgress(string mode, Action stop, out Action<FetchProgress> update)
+    {
+        var poolName = Text("正在连接祈愿记录服务…", 14, Ink, true, true);
+        var pageNumber = Note("");
+        var fetched = Centered("0", 23, Ink, true);
+        var saved = Centered("0", 23, Accent, true);
+        update = x =>
+        {
+            poolName.Text = x.Pool;
+            pageNumber.Text = $"第 {x.Page:N0} 页";
+            fetched.Text = x.Fetched.ToString("N0");
+            saved.Text = x.Saved.ToString("N0");
+        };
+        var bar = new ProgressBar { IsIndeterminate = true, Foreground = Paint(Accent), Background = Paint(Tint) };
+        var content = Stack(12, Columns("* a", poolName, pageNumber), bar,
+            SyncCounters(("已读取", fetched), ("新增并保存", saved)));
+        return ShowModal("正在同步祈愿记录", content, closeText: "停止同步",
+            hint: $"{mode} · 停止后保留已保存的记录", glyph: "\uE895", onCancel: stop);
+    }
+
+    ModalHandle ShowSyncResult(string mode, FetchResult result)
+    {
+        bool conflict = result.ConflictIds.Count > 0;
+        bool warning = conflict || !string.IsNullOrEmpty(result.LogWarning);
+        string title = conflict ? "部分记录有冲突" : result.Fetched == 0 ? "暂无可查询记录" :
+            result.Added == 0 ? "没有新记录" : $"新增 {result.Added:N0} 条祈愿记录";
+        string summary = result.Fetched == 0 ? "官方接口没有返回记录，本地档案未改动。" :
+            conflict ? "冲突记录已跳过，保留了本地数据。" :
+            result.Added == 0 ? $"本次读取的 {result.Fetched:N0} 条记录都已在本地，无需重复保存。" :
+            $"本次读取了 {result.Fetched:N0} 条记录，新增记录已保存到本地。";
+        var content = Stack(14, Text(summary, 14, Ink, wrap: true));
+        if (result.Fetched != 0)
+            content.Children.Add(SyncCounters(("新增", Centered($"{result.Added:N0}", 23, Accent, true)),
+                ("已有", Centered($"{result.Duplicates:N0}", 23, Ink, true)),
+                ("冲突", Centered($"{result.ConflictIds.Count:N0}", 23, conflict ? Gold : Ink, true))));
+        if (!string.IsNullOrEmpty(result.LogWarning)) content.Children.Add(Note(result.LogWarning));
+        foreach (var item in result.Details.Take(3))
+            content.Children.Add(Note($"{item.Id} · {item.Reason}\n{item.DetailText}"));
+        return ShowModal(title, content, closeText: "完成", hint: mode, glyph: warning ? "\uE7BA" : "\uE73E");
+    }
+
     async Task<FetchResult?> Fetch(GachaCredential credential, string source, string? noteUid = null,
         bool fullScan = false, bool batch = false, bool backedUp = false, MiyousheGameRole? role = null)
     {
         if (!backedUp) await Task.Run(archive.Db.CreateBackup);
         string mode = fullScan ? "全量核对" : "增量同步";
         string? fetchedUid = noteUid ?? credential.ExpectedUid;
-        var label = Text("正在同步祈愿记录…", 14, Sub);
-        var progress = new Progress<FetchProgress>(x => label.Text = $"{mode} · {x.Pool} · 第 {x.Page} 页 · 已读取 {x.Fetched:N0} 条 · 已保存新增 {x.Saved:N0} 条");
-        var dialog = new ContentDialog { Title = fullScan ? "全量核对祈愿记录" : "获取祈愿记录", Content = label, CloseButtonText = "停止同步", XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme };
         using var cancel = new CancellationTokenSource();
-        dialog.Closed += (_, _) => cancel.Cancel();
-        var pending = dialog.ShowAsync().AsTask();
+        var dialog = ShowSyncProgress(mode, cancel.Cancel, out var update);
+        var progress = new Progress<FetchProgress>(update);
         FetchResult? result = null;
         try
         {
             result = await new GachaLogService(client).FetchAsync(credential, archive.Db, progress, cancel.Token,
-                async uid => { fetchedUid = uid; }, fullScan);
+                uid => { fetchedUid = uid; return Task.CompletedTask; }, fullScan);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -208,8 +262,7 @@ internal sealed partial class Shell
         }
         finally
         {
-            if (!pending.IsCompleted) dialog.Hide();
-            await pending;
+            dialog.Close();
             if (!batch)
             {
                 string? target = result?.Uid ?? fetchedUid ?? archive.Uid;
@@ -222,14 +275,7 @@ internal sealed partial class Shell
             string outcome = result.Fetched == 0 ? $"{mode}完成 · 接口返回 0 条"
                 : $"{mode}完成 · 新增 {result.Added:N0} · 跳过 {result.Duplicates:N0} · 冲突 {result.ConflictIds.Count:N0}";
             TryNoteSync(result.Uid ?? fetchedUid, source, outcome, true, role);
-            if (!batch)
-            {
-                string details = result.ConflictIds.Count > 0
-                    ? "\n\n" + string.Join("\n", result.Details.Take(3).Select(d => $"{d.Id}：{d.Reason}\n{string.Join("；", d.Differences.Select(f => $"{f.Field} 已有={f.Existing ?? "未提供"} 本次={f.Incoming ?? "未提供"}"))}"))
-                    : "";
-                await Dialog("获取完成", (result.Fetched == 0 ? "官方接口未返回可查询记录，本地记录未改动。" : outcome) +
-                    (result.LogWarning ?? "") + details);
-            }
+            if (!batch) await ShowSyncResult(mode, result).Result;
         }
         return result;
     }

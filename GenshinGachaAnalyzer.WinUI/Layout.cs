@@ -4,26 +4,22 @@ internal sealed partial class Shell
     void Clear()=>Run(async()=>{
         if(archive.Uid is not string uid)return;
         var confirm=new TextBox{PlaceholderText="输入完整 UID 以确认"};
-        var dlg=new ContentDialog{Title="清空当前账号",
-            Content=Stack(8,Text($"将移除账号 {Masked(uid)} 及其 {archive.Rows.Count:N0} 条祈愿记录。其他账号不受影响。",14,Ink,wrap:true),
-                Text("删除前会自动创建完整数据库备份；备份失败则不会清空。同时退出此 UID 的本机登录。清空后可重新导入 UIGF。",13,Sub,wrap:true),confirm),
-            PrimaryButtonText="备份并清空",CloseButtonText="取消",DefaultButton=ContentDialogButton.Close,IsPrimaryButtonEnabled=false,
-            XamlRoot=root.XamlRoot,RequestedTheme=root.RequestedTheme};
-        confirm.TextChanged+=(_,_)=>dlg.IsPrimaryButtonEnabled=confirm.Text.Trim()==uid;
-        if(await dlg.ShowAsync()!=ContentDialogResult.Primary)return;
+        var content=Stack(10,Text($"将移除账号 {Masked(uid)} 及其 {archive.Rows.Count:N0} 条祈愿记录。其他账号不受影响。",14,Ink,wrap:true),
+            Text("删除前会自动创建完整数据库备份，备份失败则不会清空。同时退出此 UID 的本机登录。清空后可重新导入 UIGF。",13,Sub,wrap:true),confirm);
+        var modal=ShowModal("清空当前账号",content,"备份并清空",primaryEnabled:false,glyph:"\uE74D",initialFocus:confirm);
+        confirm.TextChanged+=(_,_)=>modal.IsPrimaryEnabled=confirm.Text.Trim()==uid;
+        if(await modal.Result!=ModalResult.Primary)return;
         var result=await Task.Run(()=>archive.Db.ClearAccount(uid,default,()=>grants.Forget(uid)));
         archive.Select(null);pool=0;Navigate(0);
         await Dialog("已清空账号",$"已清空 UID {Masked(uid)} 的 {result.Deleted:N0} 条记录，可重新导入。备份：{result.BackupPath}");
     });
     void Url()=>Run(async()=>{
         var box=new TextBox{PlaceholderText="粘贴国服官方祈愿历史链接（https://…）"};
-        var dlg=new ContentDialog{Title="粘贴祈愿链接",
-            Content=Stack(8,box,Text("凭据仅用于本次获取，不保存到档案、设置或日志。不支持国际服与云原神。",13,Sub,wrap:true)),
-            PrimaryButtonText="获取",CloseButtonText="取消",DefaultButton=ContentDialogButton.Primary,
-            XamlRoot=root.XamlRoot,RequestedTheme=root.RequestedTheme};
-        if(await dlg.ShowAsync()!=ContentDialogResult.Primary)return;
+        var modal=ShowModal("粘贴祈愿链接",Stack(10,box,Text("仅支持国服。链接只用于本次获取，不会写入档案、设置或日志。",13,Sub,wrap:true)),"获取",primaryEnabled:false,glyph:"\uE71B",initialFocus:box);
+        box.TextChanged+=(_,_)=>modal.IsPrimaryEnabled=!string.IsNullOrWhiteSpace(box.Text);
+        if(await modal.Result!=ModalResult.Primary)return;
         var credential=GachaLogService.TryParseCredential(box.Text.Trim());
-        if(credential is null)throw new UserFacingException("链接无效：需要含 authkey 和国服 region 的官方 HTTPS 祈愿链接，不支持国际服与云原神。");
+        if(credential is null)throw new UserFacingException("无法识别这条链接。请在国服游戏中重新打开祈愿历史，复制完整链接后再试，或直接选择「从游戏获取」。");
         await Fetch(credential,"国服链接");
     });
     void Backup()=>Run(async()=>{
@@ -226,6 +222,8 @@ internal sealed partial class Shell
     }
 
     void Draw(){
+        // Resizing across a layout breakpoint must not remove an awaited dialog.
+        if (activeModal != null) { redrawAfterModal = true; return; }
         CancelPageTransition();
         displayedPage = page;
         root.Children.Clear();
